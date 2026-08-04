@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, desc, and, gte, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, stocks, priceHistory, signals, Stock, Signal, PriceHistory } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,149 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// ============ STOCK QUERIES ============
+
+export async function upsertStock(stock: {
+  securityId: number;
+  symbol: string;
+  companyName: string;
+  sectorName?: string;
+  lastPrice?: number;
+  percentageChange?: number;
+  volume?: number;
+  turnover?: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.insert(stocks).values(stock).onDuplicateKeyUpdate({
+    set: {
+      lastPrice: stock.lastPrice,
+      percentageChange: stock.percentageChange,
+      volume: stock.volume,
+      turnover: stock.turnover,
+      updatedAt: new Date(),
+    },
+  });
+}
+
+export async function getStockBySymbol(symbol: string): Promise<Stock | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db.select().from(stocks).where(eq(stocks.symbol, symbol)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getAllStocks(): Promise<Stock[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db.select().from(stocks);
+}
+
+export async function getTopGainers(count: number = 10): Promise<Stock[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(stocks)
+    .where(isNotNull(stocks.percentageChange))
+    .orderBy(desc(stocks.percentageChange))
+    .limit(count);
+}
+
+export async function getTopLosers(count: number = 10): Promise<Stock[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(stocks)
+    .where(isNotNull(stocks.percentageChange))
+    .orderBy(stocks.percentageChange)
+    .limit(count);
+}
+
+// ============ PRICE HISTORY QUERIES ============
+
+export async function insertPriceHistory(price: {
+  stockId: number;
+  date: Date;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.insert(priceHistory).values(price);
+}
+
+export async function getPriceHistory(stockId: number, days: number = 60): Promise<PriceHistory[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - days);
+
+  return db
+    .select()
+    .from(priceHistory)
+    .where(and(eq(priceHistory.stockId, stockId), gte(priceHistory.date, cutoffDate)))
+    .orderBy(priceHistory.date);
+}
+
+// ============ SIGNAL QUERIES ============
+
+export async function insertSignal(signal: {
+  stockId: number;
+  date: Date;
+  rsiValue?: number;
+  rsiSignal?: string;
+  macdValue?: number;
+  macdSignalValue?: number;
+  macdHistogram?: number;
+  macdSignal?: string;
+  bbUpperBand?: number;
+  bbMiddleBand?: number;
+  bbLowerBand?: number;
+  bbSignal?: string;
+  consensusSignal?: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.insert(signals).values(signal);
+}
+
+export async function getLatestSignal(stockId: number): Promise<Signal | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db
+    .select()
+    .from(signals)
+    .where(eq(signals.stockId, stockId))
+    .orderBy(desc(signals.date))
+    .limit(1);
+
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getSignalHistory(stockId: number, days: number = 60): Promise<Signal[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - days);
+
+  return db
+    .select()
+    .from(signals)
+    .where(and(eq(signals.stockId, stockId), gte(signals.date, cutoffDate)))
+    .orderBy(signals.date);
+}

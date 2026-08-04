@@ -25,4 +25,64 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * Stocks table - stores NEPSE company information
+ */
+export const stocks = mysqlTable("stocks", {
+  id: int("id").autoincrement().primaryKey(),
+  securityId: int("securityId").notNull().unique(), // NEPSE security ID
+  symbol: varchar("symbol", { length: 20 }).notNull().unique(), // e.g., NABIL
+  companyName: text("companyName").notNull(),
+  sectorName: varchar("sectorName", { length: 100 }),
+  lastPrice: int("lastPrice"), // in paisa (multiply by 100)
+  percentageChange: int("percentageChange"), // in basis points (multiply by 100)
+  volume: int("volume"),
+  turnover: int("turnover"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Stock = typeof stocks.$inferSelect;
+export type InsertStock = typeof stocks.$inferInsert;
+
+/**
+ * Price history table - stores daily OHLCV data for technical analysis
+ */
+export const priceHistory = mysqlTable("priceHistory", {
+  id: int("id").autoincrement().primaryKey(),
+  stockId: int("stockId").notNull(),
+  date: timestamp("date").notNull(),
+  open: int("open").notNull(), // in paisa
+  high: int("high").notNull(),
+  low: int("low").notNull(),
+  close: int("close").notNull(),
+  volume: int("volume").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PriceHistory = typeof priceHistory.$inferSelect;
+export type InsertPriceHistory = typeof priceHistory.$inferInsert;
+
+/**
+ * Signals table - stores calculated technical analysis signals
+ */
+export const signals = mysqlTable("signals", {
+  id: int("id").autoincrement().primaryKey(),
+  stockId: int("stockId").notNull(),
+  date: timestamp("date").notNull(),
+  rsiValue: int("rsiValue"), // 0-100 * 100 for precision
+  rsiSignal: varchar("rsiSignal", { length: 10 }), // BUY, SELL, HOLD
+  macdValue: int("macdValue"), // MACD line value
+  macdSignalValue: int("macdSignalValue"), // Signal line value
+  macdHistogram: int("macdHistogram"), // MACD - Signal
+  macdSignal: varchar("macdSignal", { length: 10 }), // BUY, SELL, HOLD
+  bbUpperBand: int("bbUpperBand"),
+  bbMiddleBand: int("bbMiddleBand"),
+  bbLowerBand: int("bbLowerBand"),
+  bbSignal: varchar("bbSignal", { length: 10 }), // BUY, SELL, HOLD
+  consensusSignal: varchar("consensusSignal", { length: 20 }), // Strong Buy, Buy, Hold, Sell, Strong Sell
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Signal = typeof signals.$inferSelect;
+export type InsertSignal = typeof signals.$inferInsert;
