@@ -90,3 +90,18 @@
 - [x] Add recommendation freshness and source/methodology context to the API and UI
 - [x] Add tests proving repeated recommendation calculations are stable
 - [x] Run checks, verify the recommendations page, and save a checkpoint
+
+
+## Phase 13: 24-Hour Recommendation Stability
+- [x] Review current recommendation cache and persistence behavior
+- [x] Persist recommendation snapshots so they survive reloads and server restarts for at least 24 hours
+- [x] Update freshness messaging to show snapshot age and next recalculation time
+- [x] Add tests for 24-hour snapshot reuse and expiration
+- [x] Run checks, verify the recommendations page, and save a checkpoint
+- [x] Increase durable recommendation snapshot storage capacity for the full 641+ stock payload
+
+
+## Phase 14: 24-Hour Stability Verification Follow-ups
+- [x] Show explicit snapshot age in the Recommendations UI
+- [x] Add API/storage-level regression coverage for persisted snapshot reuse after cache reset
+- [x] Save a new checkpoint for the completed 24-hour stability implementation

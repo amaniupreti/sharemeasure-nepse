@@ -1,0 +1,1 @@
+ALTER TABLE `recommendationSnapshots` MODIFY COLUMN `recommendationsJson` mediumtext NOT NULL;

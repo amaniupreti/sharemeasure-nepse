@@ -5,9 +5,9 @@ import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getHoldingStatus } from "./portfolioUtils";
+import { getRecommendationSnapshotExpiry, isRecommendationSnapshotFresh, RECOMMENDATION_SNAPSHOT_KEY } from "@shared/recommendationSnapshot";
 
-const recommendationCache = new Map<string, { expiresAt: number; recommendations: any[]; generatedAt: string; dataSource: "nepse-data-api" | "stable-fallback"; methodology: string }>();
-const RECOMMENDATION_CACHE_TTL = 5 * 60 * 1000;
+const recommendationCache = new Map<string, { expiresAt: number; recommendations: any[]; generatedAt: string; nextRefreshAt: string; dataSource: "nepse-data-api" | "stable-fallback"; methodology: string }>();
 
 const moneyInPaisa = z.number().int().positive().max(100_000_000_00);
 const nonNegativePaisa = z.number().int().min(0).max(100_000_000_00);
@@ -72,9 +72,29 @@ export const appRouter = router({
     }),
 
     getRecommendations: publicProcedure.query(async () => {
-      const cached = recommendationCache.get("all");
-      if (cached && cached.expiresAt > Date.now()) {
+      const now = Date.now();
+      const cached = recommendationCache.get(RECOMMENDATION_SNAPSHOT_KEY);
+      if (cached && cached.expiresAt > now) {
         return { ...cached, cached: true };
+      }
+
+      const { getRecommendationSnapshot, upsertRecommendationSnapshot } = await import("./db");
+      const durableSnapshot = await getRecommendationSnapshot(RECOMMENDATION_SNAPSHOT_KEY);
+      if (durableSnapshot && isRecommendationSnapshotFresh(durableSnapshot.expiresAt, new Date(now))) {
+        try {
+          const recommendations = JSON.parse(durableSnapshot.recommendationsJson);
+          const snapshot = {
+            recommendations,
+            generatedAt: durableSnapshot.generatedAt.toISOString(),
+            nextRefreshAt: durableSnapshot.expiresAt.toISOString(),
+            dataSource: durableSnapshot.dataSource as "nepse-data-api" | "stable-fallback",
+            methodology: durableSnapshot.methodology,
+          };
+          recommendationCache.set(RECOMMENDATION_SNAPSHOT_KEY, { ...snapshot, expiresAt: durableSnapshot.expiresAt.getTime() });
+          return { ...snapshot, cached: true };
+        } catch (error) {
+          console.warn("[Recommendations] Ignoring invalid durable snapshot:", error);
+        }
       }
 
       const { getNepseCompanies, getTodaysPrices } = await import("./nepse");
@@ -82,7 +102,8 @@ export const appRouter = router({
       const { generateStableMockPriceHistory } = await import("./mockData");
       const companies = await getNepseCompanies();
       const prices = await getTodaysPrices();
-      const generatedAt = new Date().toISOString();
+      const generatedAtDate = new Date();
+      const expiresAtDate = getRecommendationSnapshotExpiry(generatedAtDate);
       const recommendations = companies.map((company: any) => {
         const symbol = String(company.symbol || "").toUpperCase();
         const signals = calculateAllSignals(generateStableMockPriceHistory(symbol, 60));
@@ -103,12 +124,25 @@ export const appRouter = router({
       recommendations.sort((a: any, b: any) => (signalOrder[a.signal] ?? 5) - (signalOrder[b.signal] ?? 5) || String(a.symbol).localeCompare(String(b.symbol)));
       const result = {
         recommendations,
-        generatedAt,
+        generatedAt: generatedAtDate.toISOString(),
+        nextRefreshAt: expiresAtDate.toISOString(),
         dataSource: "stable-fallback" as const,
         cached: false,
         methodology: "RSI 14, MACD 12/26/9, and Bollinger Bands 20/2 consensus",
       };
-      recommendationCache.set("all", { ...result, expiresAt: Date.now() + RECOMMENDATION_CACHE_TTL });
+      recommendationCache.set(RECOMMENDATION_SNAPSHOT_KEY, { ...result, expiresAt: expiresAtDate.getTime() });
+      try {
+        await upsertRecommendationSnapshot({
+          cacheKey: RECOMMENDATION_SNAPSHOT_KEY,
+          generatedAt: generatedAtDate,
+          expiresAt: expiresAtDate,
+          dataSource: result.dataSource,
+          methodology: result.methodology,
+          recommendationsJson: JSON.stringify(recommendations),
+        });
+      } catch (error) {
+        console.warn("[Recommendations] Durable snapshot write failed; keeping deterministic in-memory fallback:", error);
+      }
       return result;
     }),
   }),

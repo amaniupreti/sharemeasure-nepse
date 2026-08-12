@@ -1,6 +1,6 @@
 import { eq, desc, and, gte, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, stocks, priceHistory, signals, portfolios, Stock, Signal, PriceHistory, Portfolio, InsertPortfolio } from "../drizzle/schema";
+import { InsertUser, users, stocks, priceHistory, signals, portfolios, recommendationSnapshots, Stock, Signal, PriceHistory, Portfolio, InsertPortfolio, RecommendationSnapshot } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -234,6 +234,44 @@ export async function getSignalHistory(stockId: number, days: number = 60): Prom
     .from(signals)
     .where(and(eq(signals.stockId, stockId), gte(signals.date, cutoffDate)))
     .orderBy(signals.date);
+}
+
+// ============ RECOMMENDATION SNAPSHOT QUERIES ============
+
+export async function getRecommendationSnapshot(cacheKey: string): Promise<RecommendationSnapshot | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db
+    .select()
+    .from(recommendationSnapshots)
+    .where(eq(recommendationSnapshots.cacheKey, cacheKey))
+    .limit(1);
+
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function upsertRecommendationSnapshot(snapshot: {
+  cacheKey: string;
+  generatedAt: Date;
+  expiresAt: Date;
+  dataSource: string;
+  methodology: string;
+  recommendationsJson: string;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  await db.insert(recommendationSnapshots).values(snapshot).onDuplicateKeyUpdate({
+    set: {
+      generatedAt: snapshot.generatedAt,
+      expiresAt: snapshot.expiresAt,
+      dataSource: snapshot.dataSource,
+      methodology: snapshot.methodology,
+      recommendationsJson: snapshot.recommendationsJson,
+      updatedAt: new Date(),
+    },
+  });
 }
 
 // ============ PORTFOLIO QUERIES ============

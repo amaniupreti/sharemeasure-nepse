@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatSnapshotAge } from "@shared/timeUtils";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrendingUp, TrendingDown, AlertCircle } from "lucide-react";
@@ -8,12 +9,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export default function Recommendations() {
   const { data: recommendationPayload, isLoading } = trpc.analysis.getRecommendations.useQuery(undefined, {
-    staleTime: 5 * 60 * 1000,
+    staleTime: 24 * 60 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: 1,
   });
   const recommendations = recommendationPayload?.recommendations ?? [];
   const generatedAt = recommendationPayload?.generatedAt;
+  const nextRefreshAt = recommendationPayload?.nextRefreshAt;
   const dataSource = recommendationPayload?.dataSource;
   const methodology = recommendationPayload?.methodology;
 
@@ -61,7 +63,13 @@ export default function Recommendations() {
         <p className="text-muted-foreground mt-2">All NEPSE stocks ranked by RSI, MACD, and Bollinger Bands consensus signals.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
-          {generatedAt && <span>Calculated {new Date(generatedAt).toLocaleString()} · stable for 5 minutes</span>}
+          {generatedAt && (
+            <span className="font-medium text-foreground inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+              Snapshot age: {formatSnapshotAge(generatedAt)} (created {new Date(generatedAt).toLocaleString()})
+            </span>
+          )}
+          {nextRefreshAt && <span>Next refresh {new Date(nextRefreshAt).toLocaleString()}</span>}
           {methodology && <span className="hidden md:inline">• {methodology}</span>}
         </div>
       </div>

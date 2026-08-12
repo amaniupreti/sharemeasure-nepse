@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { int, mediumtext, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -86,6 +86,24 @@ export const signals = mysqlTable("signals", {
 
 export type Signal = typeof signals.$inferSelect;
 export type InsertSignal = typeof signals.$inferInsert;
+
+/**
+ * Recommendation snapshots - durable 24-hour recommendation payloads.
+ */
+export const recommendationSnapshots = mysqlTable("recommendationSnapshots", {
+  id: int("id").autoincrement().primaryKey(),
+  cacheKey: varchar("cacheKey", { length: 64 }).notNull().unique(),
+  generatedAt: timestamp("generatedAt").notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  dataSource: varchar("dataSource", { length: 32 }).notNull(),
+  methodology: varchar("methodology", { length: 255 }).notNull(),
+  recommendationsJson: mediumtext("recommendationsJson").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type RecommendationSnapshot = typeof recommendationSnapshots.$inferSelect;
+export type InsertRecommendationSnapshot = typeof recommendationSnapshots.$inferInsert;
 
 /**
  * Portfolio table - stores user's stock holdings
