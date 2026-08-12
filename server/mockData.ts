@@ -105,3 +105,50 @@ export function generateMockPriceHistory(days: number = 60) {
 
   return data;
 }
+
+
+/**
+ * Generate a stable fallback history for a symbol and market day.
+ * This is intentionally deterministic so a recommendation does not change
+ * merely because the page was reloaded while live candle history is unavailable.
+ */
+export function generateStableMockPriceHistory(symbol: string, days: number = 60, asOf: Date = new Date()) {
+  const dayKey = asOf.toISOString().slice(0, 10);
+  let seed = Array.from(`${symbol.toUpperCase()}-${dayKey}`).reduce(
+    (total, character) => (total * 31 + character.charCodeAt(0)) >>> 0,
+    2166136261,
+  );
+
+  const random = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const data = [];
+  let basePrice = 700 + random() * 1300;
+  const drift = (random() - 0.5) * 7;
+
+  for (let i = 0; i < days; i += 1) {
+    const date = new Date(asOf);
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (days - i));
+
+    const change = drift + (random() - 0.5) * 55;
+    basePrice = Math.max(25, basePrice + change);
+    const open = basePrice + (random() - 0.5) * 28;
+    const close = basePrice + (random() - 0.5) * 28;
+    const high = Math.max(open, close) + random() * 24;
+    const low = Math.max(10, Math.min(open, close) - random() * 24);
+
+    data.push({
+      date,
+      open: Math.round(open),
+      high: Math.round(high),
+      low: Math.round(low),
+      close: Math.round(close),
+      volume: Math.floor(random() * 500000) + 50000,
+    });
+  }
+
+  return data;
+}

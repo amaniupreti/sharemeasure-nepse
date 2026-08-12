@@ -6,6 +6,9 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getHoldingStatus } from "./portfolioUtils";
 
+const recommendationCache = new Map<string, { expiresAt: number; recommendations: any[]; generatedAt: string; dataSource: "nepse-data-api" | "stable-fallback"; methodology: string }>();
+const RECOMMENDATION_CACHE_TTL = 5 * 60 * 1000;
+
 const moneyInPaisa = z.number().int().positive().max(100_000_000_00);
 const nonNegativePaisa = z.number().int().min(0).max(100_000_000_00);
 const portfolioInput = z.object({
@@ -63,20 +66,27 @@ export const appRouter = router({
   analysis: router({
     getSignals: publicProcedure.input(z.string()).query(async ({ input: symbol }) => {
       const { calculateAllSignals } = await import("./algorithms");
-      const { generateMockPriceHistory } = await import("./mockData");
-      const priceData = generateMockPriceHistory(60);
-      return { symbol, signals: calculateAllSignals(priceData), priceData: priceData.slice(-20) };
+      const { generateStableMockPriceHistory } = await import("./mockData");
+      const priceData = generateStableMockPriceHistory(symbol, 60);
+      return { symbol, signals: calculateAllSignals(priceData), priceData: priceData.slice(-20), dataSource: "stable-fallback" as const };
     }),
 
     getRecommendations: publicProcedure.query(async () => {
+      const cached = recommendationCache.get("all");
+      if (cached && cached.expiresAt > Date.now()) {
+        return { ...cached, cached: true };
+      }
+
       const { getNepseCompanies, getTodaysPrices } = await import("./nepse");
       const { calculateAllSignals } = await import("./algorithms");
-      const { generateMockPriceHistory } = await import("./mockData");
+      const { generateStableMockPriceHistory } = await import("./mockData");
       const companies = await getNepseCompanies();
       const prices = await getTodaysPrices();
+      const generatedAt = new Date().toISOString();
       const recommendations = companies.map((company: any) => {
-        const signals = calculateAllSignals(generateMockPriceHistory(60));
-        const price = prices.find((p: any) => p.symbol === company.symbol);
+        const symbol = String(company.symbol || "").toUpperCase();
+        const signals = calculateAllSignals(generateStableMockPriceHistory(symbol, 60));
+        const price = prices.find((p: any) => String(p.symbol || "").toUpperCase() === symbol);
         return {
           ...company,
           currentPrice: price?.lastTradedPrice || 0,
@@ -84,10 +94,22 @@ export const appRouter = router({
           signal: signals.consensusSignal,
           rsi: signals.rsiValue,
           macd: signals.macdValue,
+          rsiSignal: signals.rsiSignal,
+          macdSignal: signals.macdSignal,
+          bbSignal: signals.bbSignal,
         };
       });
       const signalOrder: Record<string, number> = { "Strong Buy": 0, Buy: 1, Hold: 2, Sell: 3, "Strong Sell": 4 };
-      return recommendations.sort((a: any, b: any) => (signalOrder[a.signal] ?? 5) - (signalOrder[b.signal] ?? 5));
+      recommendations.sort((a: any, b: any) => (signalOrder[a.signal] ?? 5) - (signalOrder[b.signal] ?? 5) || String(a.symbol).localeCompare(String(b.symbol)));
+      const result = {
+        recommendations,
+        generatedAt,
+        dataSource: "stable-fallback" as const,
+        cached: false,
+        methodology: "RSI 14, MACD 12/26/9, and Bollinger Bands 20/2 consensus",
+      };
+      recommendationCache.set("all", { ...result, expiresAt: Date.now() + RECOMMENDATION_CACHE_TTL });
+      return result;
     }),
   }),
 

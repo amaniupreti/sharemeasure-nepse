@@ -7,7 +7,15 @@ import { TrendingUp, TrendingDown, AlertCircle } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default function Recommendations() {
-  const { data: recommendations, isLoading } = trpc.analysis.getRecommendations.useQuery();
+  const { data: recommendationPayload, isLoading } = trpc.analysis.getRecommendations.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+  const recommendations = recommendationPayload?.recommendations ?? [];
+  const generatedAt = recommendationPayload?.generatedAt;
+  const dataSource = recommendationPayload?.dataSource;
+  const methodology = recommendationPayload?.methodology;
 
   const groupedBySignal = useMemo(() => {
     if (!recommendations) return {};
@@ -50,7 +58,12 @@ export default function Recommendations() {
       {/* Header */}
       <div>
         <h1 className="text-4xl font-bold text-foreground">Buy/Sell/Hold Recommendations</h1>
-        <p className="text-muted-foreground mt-2">All NEPSE stocks ranked by AI-powered consensus signals</p>
+        <p className="text-muted-foreground mt-2">All NEPSE stocks ranked by RSI, MACD, and Bollinger Bands consensus signals.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
+          {generatedAt && <span>Calculated {new Date(generatedAt).toLocaleString()} · stable for 5 minutes</span>}
+          {methodology && <span className="hidden md:inline">• {methodology}</span>}
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -149,7 +162,7 @@ export default function Recommendations() {
       )}
 
       {/* Empty State */}
-      {!isLoading && (!recommendations || recommendations.length === 0) && (
+      {!isLoading && recommendations.length === 0 && (
         <Card className="border-border shadow-sm">
           <CardContent className="py-12">
             <div className="text-center">

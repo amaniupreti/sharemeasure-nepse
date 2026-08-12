@@ -82,3 +82,11 @@
 - [x] Update backend, shared validation, and API payloads to accept an unknown date
 - [x] Update add/edit forms and holdings display for missing purchase dates
 - [x] Add tests, run migration and build checks, verify UI, and save a checkpoint
+
+
+## Phase 12: Stable Recommendations
+- [x] Remove random per-request recommendation inputs that change signals on reload
+- [x] Add deterministic per-symbol fallback history and short-lived server caching
+- [x] Add recommendation freshness and source/methodology context to the API and UI
+- [x] Add tests proving repeated recommendation calculations are stable
+- [x] Run checks, verify the recommendations page, and save a checkpoint
