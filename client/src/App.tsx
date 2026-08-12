@@ -8,6 +8,8 @@ import DashboardNav from "./components/DashboardNav";
 import Home from "./pages/Home";
 import StockAnalysis from "./pages/StockAnalysis";
 import MarketSummary from "./pages/MarketSummary";
+import Recommendations from "./pages/Recommendations";
+import Portfolio from "./pages/Portfolio";
 import About from "./pages/About";
 
 function Router() {
@@ -19,11 +21,13 @@ function Router() {
       <DashboardNav currentPath={location} />
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto">
-        <div className="p-8">
+      <main className="min-w-0 flex-1 overflow-auto">
+        <div className="p-4 sm:p-6 lg:p-8">
           <Switch>
             <Route path="/" component={Home} />
             <Route path="/analysis" component={StockAnalysis} />
+            <Route path="/recommendations" component={Recommendations} />
+            <Route path="/portfolio" component={Portfolio} />
             <Route path="/market" component={MarketSummary} />
             <Route path="/about" component={About} />
             <Route path="/404" component={NotFound} />

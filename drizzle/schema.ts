@@ -86,3 +86,25 @@ export const signals = mysqlTable("signals", {
 
 export type Signal = typeof signals.$inferSelect;
 export type InsertSignal = typeof signals.$inferInsert;
+
+/**
+ * Portfolio table - stores user's stock holdings
+ */
+export const portfolios = mysqlTable("portfolios", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  stockId: int("stockId").notNull(),
+  symbol: varchar("symbol", { length: 20 }).notNull(),
+  quantity: int("quantity").notNull(),
+  buyPrice: int("buyPrice").notNull(), // average entry price in paisa
+  purchaseDate: timestamp("purchaseDate").defaultNow().notNull(),
+  fees: int("fees").default(0).notNull(), // total buy-side fees in paisa
+  targetPrice: int("targetPrice"), // optional target in paisa
+  stopLoss: int("stopLoss"), // optional risk limit in paisa
+  notes: text("notes"),
+  addedAt: timestamp("addedAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Portfolio = typeof portfolios.$inferSelect;
+export type InsertPortfolio = typeof portfolios.$inferInsert;

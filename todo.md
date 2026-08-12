@@ -39,4 +39,39 @@
 - [x] Add loading states and error handling
 - [x] Optimize performance (caching, lazy loading)
 - [x] Test across browsers and devices
-- [ ] Create checkpoint and prepare for deployment
+- [x] Create checkpoint and prepare for deployment
+
+
+## Phase 7: Real-time Signal Recommendations
+- [x] Create tRPC procedure to calculate signals for individual stocks
+- [x] Generate mock historical price data for stocks
+- [x] Display live RSI, MACD, Bollinger Bands values in Stock Analysis
+- [x] Show consensus recommendation with color coding
+- [x] Add signal cards with detailed indicator information
+- [x] Display buy/sell/hold recommendations on search results
+
+## Phase 8: Buy/Sell/Hold Recommendations & Portfolio
+- [x] Create database table for user portfolios
+- [x] Create tRPC procedures for portfolio management (add, remove, list stocks)
+- [x] Build Recommendations page showing all stocks ranked by signal strength
+- [x] Build Portfolio page with add/edit/delete functionality
+- [x] Display portfolio holdings with current prices and recommendations
+- [x] Show portfolio performance metrics and overall signal summary
+
+
+
+## Phase 9: Portfolio Detail Improvements
+- [x] Expand portfolio holdings with purchase date, fees, target price, stop-loss, and notes fields
+- [x] Add robust portfolio input validation and user-scoped update/delete operations
+- [x] Improve add and edit holding forms with stock search, numeric formatting, and contextual help
+- [x] Display holding metadata, target/stop-loss status, and actionable recommendation details
+- [x] Add portfolio-level allocation, cost basis, and recommendation summary
+- [x] Add Vitest coverage for portfolio validation and calculations
+- [x] Verify portfolio UI on desktop and mobile, then save a checkpoint
+
+
+## Phase 10: Portfolio Verification Follow-ups
+- [x] Replace the plain stock selector with a searchable stock picker
+- [x] Add user-facing numeric formatting and input guidance for rupee fields
+- [x] Extract and test portfolio form validation and calculation helpers
+- [x] Save a new checkpoint after the verified follow-ups

@@ -1,6 +1,6 @@
 import { eq, desc, and, gte, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, stocks, priceHistory, signals, Stock, Signal, PriceHistory } from "../drizzle/schema";
+import { InsertUser, users, stocks, priceHistory, signals, portfolios, Stock, Signal, PriceHistory, Portfolio, InsertPortfolio } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -234,4 +234,46 @@ export async function getSignalHistory(stockId: number, days: number = 60): Prom
     .from(signals)
     .where(and(eq(signals.stockId, stockId), gte(signals.date, cutoffDate)))
     .orderBy(signals.date);
+}
+
+// ============ PORTFOLIO QUERIES ============
+
+export async function addPortfolioStock(portfolio: InsertPortfolio): Promise<Portfolio | undefined> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(portfolios).values(portfolio);
+  if (result[0].insertId) {
+    const rows = await db.select().from(portfolios).where(eq(portfolios.id, result[0].insertId as number)).limit(1);
+    return rows[0];
+  }
+  return undefined;
+}
+
+export async function getUserPortfolio(userId: number): Promise<Portfolio[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db.select().from(portfolios).where(eq(portfolios.userId, userId)).orderBy(desc(portfolios.addedAt));
+}
+
+export async function deletePortfolioStock(portfolioId: number, userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(portfolios).where(and(eq(portfolios.id, portfolioId), eq(portfolios.userId, userId)));
+}
+
+export async function updatePortfolioStock(
+  portfolioId: number,
+  userId: number,
+  updates: Partial<InsertPortfolio>
+): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(portfolios)
+    .set({ ...updates, updatedAt: new Date() })
+    .where(and(eq(portfolios.id, portfolioId), eq(portfolios.userId, userId)));
 }

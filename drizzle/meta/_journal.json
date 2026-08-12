@@ -15,6 +15,20 @@
       "when": 1785568292327,
       "tag": "0001_noisy_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1786014265753,
+      "tag": "0002_worried_hitman",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1786497484130,
+      "tag": "0003_fast_may_parker",
+      "breakpoints": true
     }
   ]
 }
