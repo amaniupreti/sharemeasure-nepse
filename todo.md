@@ -75,3 +75,10 @@
 - [x] Add user-facing numeric formatting and input guidance for rupee fields
 - [x] Extract and test portfolio form validation and calculation helpers
 - [x] Save a new checkpoint after the verified follow-ups
+
+
+## Phase 11: Optional Purchase Date
+- [x] Make purchase date nullable in the portfolio schema and database
+- [x] Update backend, shared validation, and API payloads to accept an unknown date
+- [x] Update add/edit forms and holdings display for missing purchase dates
+- [x] Add tests, run migration and build checks, verify UI, and save a checkpoint

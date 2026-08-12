@@ -29,7 +29,7 @@ type Holding = {
   symbol: string;
   quantity: number;
   buyPrice: number;
-  purchaseDate: string | Date;
+  purchaseDate: string | Date | null;
   fees: number;
   targetPrice: number | null;
   stopLoss: number | null;
@@ -50,7 +50,7 @@ const blankForm = (): HoldingForm => ({
   symbol: "",
   quantity: "",
   buyPrice: "",
-  purchaseDate: today(),
+  purchaseDate: "",
   fees: "0",
   targetPrice: "",
   stopLoss: "",
@@ -70,10 +70,16 @@ const signalClass = (signal: string) => {
   return "bg-muted text-muted-foreground border-border";
 };
 
-const dateValue = (value: string | Date | undefined) => {
-  if (!value) return today();
+const dateValue = (value: string | Date | null | undefined) => {
+  if (!value) return "";
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? today() : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+};
+
+const displayPurchaseDate = (value: string | Date | null | undefined) => {
+  if (!value) return "Purchase date not recorded";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "Purchase date not recorded" : `Bought ${parsed.toLocaleDateString()}`;
 };
 
 export default function Portfolio() {
@@ -234,8 +240,9 @@ export default function Portfolio() {
               <Input type="text" inputMode="decimal" placeholder="e.g. 1,650.00" value={formData.buyPrice} onChange={(event) => setField("buyPrice", event.target.value)} onBlur={() => normalizeField("buyPrice")} />
             </div>
             <div>
-              <label className="text-sm font-medium text-foreground">Purchase date</label>
+              <label className="text-sm font-medium text-foreground">Purchase date <span className="font-normal text-muted-foreground">(optional)</span></label>
               <Input type="date" value={formData.purchaseDate} onChange={(event) => setField("purchaseDate", event.target.value)} />
+              <p className="mt-1 text-xs text-muted-foreground">Leave blank if you do not know when you bought this holding.</p>
             </div>
             <div>
               <label className="text-sm font-medium text-foreground">Buy-side fees (Rs.)</label>
@@ -283,7 +290,7 @@ export default function Portfolio() {
                 <TableBody>{holdings.map((holding) => {
                   const allocation = summary.current > 0 ? (holding.currentValue / summary.current) * 100 : 0;
                   return <TableRow key={holding.id} className="align-top hover:bg-muted/40">
-                    <TableCell><p className="font-semibold text-foreground">{holding.symbol}</p><p className="mt-1 text-xs text-muted-foreground">Bought {new Date(holding.purchaseDate).toLocaleDateString()}</p><p className="text-xs text-muted-foreground">{allocation.toFixed(1)}% allocation</p></TableCell>
+                    <TableCell><p className="font-semibold text-foreground">{holding.symbol}</p><p className="mt-1 text-xs text-muted-foreground">{displayPurchaseDate(holding.purchaseDate)}</p><p className="text-xs text-muted-foreground">{allocation.toFixed(1)}% allocation</p></TableCell>
                     <TableCell><p>{holding.quantity.toLocaleString()} shares</p><p className="mt-1 text-xs text-muted-foreground">Avg. {formatMoney(holding.buyPrice)}</p><p className="text-xs text-muted-foreground">Fees {formatMoney(holding.fees || 0)}</p></TableCell>
                     <TableCell><p className="text-sm">Now {formatMoney(holding.currentPrice)}</p><p className="mt-1 text-xs text-emerald-700">Target {holding.targetPrice ? formatMoney(holding.targetPrice) : "Not set"}</p><p className="text-xs text-rose-700">Stop {holding.stopLoss ? formatMoney(holding.stopLoss) : "Not set"}</p></TableCell>
                     <TableCell><p className="text-sm">{formatMoney(holding.currentValue)}</p><p className={`mt-1 text-sm font-medium ${holding.gain >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{holding.gain >= 0 ? "+" : ""}{formatMoney(holding.gain)} ({holding.gainPercent >= 0 ? "+" : ""}{holding.gainPercent.toFixed(2)}%)</p></TableCell>

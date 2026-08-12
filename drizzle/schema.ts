@@ -97,7 +97,7 @@ export const portfolios = mysqlTable("portfolios", {
   symbol: varchar("symbol", { length: 20 }).notNull(),
   quantity: int("quantity").notNull(),
   buyPrice: int("buyPrice").notNull(), // average entry price in paisa
-  purchaseDate: timestamp("purchaseDate").defaultNow().notNull(),
+  purchaseDate: timestamp("purchaseDate"),
   fees: int("fees").default(0).notNull(), // total buy-side fees in paisa
   targetPrice: int("targetPrice"), // optional target in paisa
   stopLoss: int("stopLoss"), // optional risk limit in paisa

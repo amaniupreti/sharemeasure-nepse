@@ -42,4 +42,10 @@ describe("portfolio form validation", () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.payload).toMatchObject({ fees: 0, targetPrice: undefined, stopLoss: undefined });
   });
+
+  it("allows a holding without a known purchase date", () => {
+    const result = validatePortfolioDraft({ ...validDraft, purchaseDate: "" });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.payload.purchaseDate).toBeUndefined();
+  });
 });

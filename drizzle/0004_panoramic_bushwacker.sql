@@ -1,0 +1,1 @@
+ALTER TABLE `portfolios` MODIFY COLUMN `purchaseDate` timestamp;

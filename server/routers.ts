@@ -12,7 +12,7 @@ const portfolioInput = z.object({
   symbol: z.string().trim().min(1).max(20),
   quantity: z.number().int().positive().max(100_000_000),
   buyPrice: moneyInPaisa,
-  purchaseDate: z.coerce.date(),
+  purchaseDate: z.coerce.date().optional(),
   fees: nonNegativePaisa.default(0),
   targetPrice: moneyInPaisa.optional(),
   stopLoss: moneyInPaisa.optional(),

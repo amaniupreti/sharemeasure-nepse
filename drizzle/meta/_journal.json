@@ -29,6 +29,13 @@
       "when": 1786497484130,
       "tag": "0003_fast_may_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1786499466909,
+      "tag": "0004_panoramic_bushwacker",
+      "breakpoints": true
     }
   ]
 }

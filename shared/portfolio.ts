@@ -13,7 +13,7 @@ export type PortfolioPayload = {
   symbol: string;
   quantity: number;
   buyPrice: number;
-  purchaseDate: Date;
+  purchaseDate?: Date;
   fees: number;
   targetPrice?: number;
   stopLoss?: number;
@@ -48,7 +48,6 @@ export function validatePortfolioDraft(draft: PortfolioFormDraft): { ok: true; p
   if (!draft.symbol.trim()) return { ok: false, error: "Select a NEPSE-listed stock" };
   if (!Number.isInteger(quantity) || quantity <= 0) return { ok: false, error: "Quantity must be a whole number greater than zero" };
   if (!buyPrice) return { ok: false, error: "Enter a valid average buy price" };
-  if (!draft.purchaseDate) return { ok: false, error: "Select the purchase date" };
   if (draft.fees.trim() && fees < 0) return { ok: false, error: "Fees cannot be negative" };
   if (draft.targetPrice.trim() && !targetPrice) return { ok: false, error: "Enter a valid target price" };
   if (draft.stopLoss.trim() && !stopLoss) return { ok: false, error: "Enter a valid stop-loss price" };
@@ -61,7 +60,7 @@ export function validatePortfolioDraft(draft: PortfolioFormDraft): { ok: true; p
       symbol: draft.symbol.trim().toUpperCase(),
       quantity,
       buyPrice,
-      purchaseDate: new Date(`${draft.purchaseDate}T00:00:00`),
+      ...(draft.purchaseDate ? { purchaseDate: new Date(`${draft.purchaseDate}T00:00:00`) } : {}),
       fees,
       targetPrice,
       stopLoss,
