@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculateAllSignals } from "./algorithms";
 import { generateStableMockPriceHistory } from "./mockData";
-import { getRecommendationSnapshotExpiry, isRecommendationSnapshotFresh, RECOMMENDATION_SNAPSHOT_TTL_MS } from "@shared/recommendationSnapshot";
+import { getRecommendationSnapshotAgeDays, getRecommendationSnapshotExpiry, getRecommendationSnapshotFreshness, isRecommendationSnapshotFresh, RECOMMENDATION_SNAPSHOT_TTL_MS } from "@shared/recommendationSnapshot";
 
 describe("stable recommendation fallback history", () => {
   it("returns identical candles for the same symbol and market day", () => {
@@ -29,13 +29,22 @@ describe("stable recommendation fallback history", () => {
     expect(scb).not.toEqual(nabil);
   });
 
-  it("keeps a recommendation snapshot fresh for a full 24 hours", () => {
+  it("keeps a recommendation snapshot fresh for a full 30 days", () => {
     const generatedAt = new Date("2026-08-12T09:00:00.000Z");
     const expiresAt = getRecommendationSnapshotExpiry(generatedAt);
 
-    expect(RECOMMENDATION_SNAPSHOT_TTL_MS).toBe(24 * 60 * 60 * 1000);
-    expect(expiresAt.toISOString()).toBe("2026-08-13T09:00:00.000Z");
-    expect(isRecommendationSnapshotFresh(expiresAt, new Date("2026-08-13T08:59:59.999Z"))).toBe(true);
-    expect(isRecommendationSnapshotFresh(expiresAt, new Date("2026-08-13T09:00:00.000Z"))).toBe(false);
+    expect(RECOMMENDATION_SNAPSHOT_TTL_MS).toBe(30 * 24 * 60 * 60 * 1000);
+    expect(expiresAt.toISOString()).toBe("2026-09-11T09:00:00.000Z");
+    expect(isRecommendationSnapshotFresh(expiresAt, new Date("2026-09-11T08:59:59.999Z"))).toBe(true);
+    expect(isRecommendationSnapshotFresh(expiresAt, new Date("2026-09-11T09:00:00.000Z"))).toBe(false);
+  });
+
+  it("classifies older monthly snapshots as aging or old", () => {
+    const generatedAt = new Date("2026-08-12T09:00:00.000Z");
+    const now = new Date("2026-09-01T09:00:00.000Z");
+
+    expect(getRecommendationSnapshotAgeDays(generatedAt, now)).toBe(20);
+    expect(getRecommendationSnapshotFreshness(generatedAt, new Date("2026-08-19T09:00:00.000Z"))).toBe("aging");
+    expect(getRecommendationSnapshotFreshness(generatedAt, new Date("2026-09-03T09:00:00.000Z"))).toBe("old");
   });
 });

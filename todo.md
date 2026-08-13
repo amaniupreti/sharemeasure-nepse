@@ -105,3 +105,17 @@
 - [x] Show explicit snapshot age in the Recommendations UI
 - [x] Add API/storage-level regression coverage for persisted snapshot reuse after cache reset
 - [x] Save a new checkpoint for the completed 24-hour stability implementation
+
+
+## Phase 15: 30-Day Recommendation Stability
+- [x] Extend durable recommendation snapshots from 24 hours to 30 days
+- [x] Add explicit 30-day expiry and aging-risk messaging
+- [x] Preserve stable results across reloads, sessions, and server restarts
+- [x] Add tests for 30-day expiry, stable reuse, and aging warnings
+- [x] Run checks, verify the recommendations page, and save a checkpoint
+
+
+## Phase 16: 30-Day Persistence Verification
+- [x] Add an API-level regression test proving a fresh persisted all-30d snapshot is reused after in-memory cache reset
+- [x] Verify restart-like durable snapshot reuse without regenerating the recommendation payload
+- [x] Re-run checks, verify logs/UI, and save the final 30-day checkpoint

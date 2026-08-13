@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatSnapshotAge } from "@shared/timeUtils";
+import { getRecommendationSnapshotAgeDays, getRecommendationSnapshotFreshness } from "@shared/recommendationSnapshot";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrendingUp, TrendingDown, AlertCircle } from "lucide-react";
@@ -18,6 +19,9 @@ export default function Recommendations() {
   const nextRefreshAt = recommendationPayload?.nextRefreshAt;
   const dataSource = recommendationPayload?.dataSource;
   const methodology = recommendationPayload?.methodology;
+  const stabilityWindow = recommendationPayload?.stabilityWindow ?? "30 days";
+  const snapshotFreshness = generatedAt ? getRecommendationSnapshotFreshness(new Date(generatedAt)) : "fresh";
+  const snapshotAgeDays = generatedAt ? getRecommendationSnapshotAgeDays(new Date(generatedAt)) : 0;
 
   const groupedBySignal = useMemo(() => {
     if (!recommendations) return {};
@@ -64,13 +68,21 @@ export default function Recommendations() {
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
           {generatedAt && (
-            <span className="font-medium text-foreground inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
-              Snapshot age: {formatSnapshotAge(generatedAt)} (created {new Date(generatedAt).toLocaleString()})
+            <span className={`font-medium inline-flex items-center gap-1 ${snapshotFreshness === "old" ? "text-red-700" : snapshotFreshness === "aging" ? "text-amber-700" : "text-foreground"}`}>
+              <span className={`w-2 h-2 rounded-full ${snapshotFreshness === "old" ? "bg-red-500" : snapshotFreshness === "aging" ? "bg-amber-500" : "bg-emerald-500"}`}></span>
+              Snapshot age: {formatSnapshotAge(generatedAt)} · stable for {stabilityWindow}
             </span>
           )}
-          {nextRefreshAt && <span>Next refresh {new Date(nextRefreshAt).toLocaleString()}</span>}
+          {generatedAt && <span>Created {new Date(generatedAt).toLocaleString()}</span>}
+          {nextRefreshAt && <span>Expires {new Date(nextRefreshAt).toLocaleString()}</span>}
           {methodology && <span className="hidden md:inline">• {methodology}</span>}
+          {snapshotFreshness !== "fresh" && (
+            <span className={`basis-full rounded-md px-3 py-2 ${snapshotFreshness === "old" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>
+              {snapshotFreshness === "old"
+                ? `This snapshot is ${Math.floor(snapshotAgeDays)} days old. Review fresh market data before acting.`
+                : `This snapshot is ${Math.floor(snapshotAgeDays)} days old. Signals remain stable, but market conditions may have changed.`}
+            </span>
+          )}
         </div>
       </div>
 

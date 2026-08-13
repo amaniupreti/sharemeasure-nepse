@@ -5,9 +5,8 @@ import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getHoldingStatus } from "./portfolioUtils";
-import { getRecommendationSnapshotExpiry, isRecommendationSnapshotFresh, RECOMMENDATION_SNAPSHOT_KEY } from "@shared/recommendationSnapshot";
-
-const recommendationCache = new Map<string, { expiresAt: number; recommendations: any[]; generatedAt: string; nextRefreshAt: string; dataSource: "nepse-data-api" | "stable-fallback"; methodology: string }>();
+import { RECOMMENDATION_SNAPSHOT_KEY } from "@shared/recommendationSnapshot";
+import { createRecommendationSnapshotResolver } from "./recommendationSnapshotStore";
 
 const moneyInPaisa = z.number().int().positive().max(100_000_000_00);
 const nonNegativePaisa = z.number().int().min(0).max(100_000_000_00);
@@ -20,6 +19,50 @@ const portfolioInput = z.object({
   targetPrice: moneyInPaisa.optional(),
   stopLoss: moneyInPaisa.optional(),
   notes: z.string().trim().max(500).optional(),
+});
+
+export const recommendationResolver = createRecommendationSnapshotResolver({
+  read: async () => {
+    const { getRecommendationSnapshot } = await import("./db");
+    return getRecommendationSnapshot(RECOMMENDATION_SNAPSHOT_KEY);
+  },
+  write: async (snapshot) => {
+    const { upsertRecommendationSnapshot } = await import("./db");
+    await upsertRecommendationSnapshot(snapshot);
+  },
+  build: async () => {
+    const { getNepseCompanies, getTodaysPrices } = await import("./nepse");
+    const { calculateAllSignals } = await import("./algorithms");
+    const { generateStableMockPriceHistory } = await import("./mockData");
+    const companies = await getNepseCompanies();
+    const prices = await getTodaysPrices();
+    const recommendations = companies.map((company: any) => {
+      const symbol = String(company.symbol || "").toUpperCase();
+      const signals = calculateAllSignals(generateStableMockPriceHistory(symbol, 60));
+      const price = prices.find((p: any) => String(p.symbol || "").toUpperCase() === symbol);
+      return {
+        ...company,
+        currentPrice: price?.lastTradedPrice || 0,
+        percentageChange: price?.percentageChange || 0,
+        signal: signals.consensusSignal,
+        rsi: signals.rsiValue,
+        macd: signals.macdValue,
+        rsiSignal: signals.rsiSignal,
+        macdSignal: signals.macdSignal,
+        bbSignal: signals.bbSignal,
+      };
+    });
+    const signalOrder: Record<string, number> = { "Strong Buy": 0, Buy: 1, Hold: 2, Sell: 3, "Strong Sell": 4 };
+    recommendations.sort((a: any, b: any) => (signalOrder[a.signal] ?? 5) - (signalOrder[b.signal] ?? 5) || String(a.symbol).localeCompare(String(b.symbol)));
+    return {
+      recommendations,
+      dataSource: "stable-fallback" as const,
+      methodology: "RSI 14, MACD 12/26/9, and Bollinger Bands 20/2 consensus",
+    };
+  },
+  onPersistError: (error) => {
+    console.warn("[Recommendations] Durable snapshot persistence issue:", error);
+  },
 });
 
 export const appRouter = router({
@@ -71,80 +114,7 @@ export const appRouter = router({
       return { symbol, signals: calculateAllSignals(priceData), priceData: priceData.slice(-20), dataSource: "stable-fallback" as const };
     }),
 
-    getRecommendations: publicProcedure.query(async () => {
-      const now = Date.now();
-      const cached = recommendationCache.get(RECOMMENDATION_SNAPSHOT_KEY);
-      if (cached && cached.expiresAt > now) {
-        return { ...cached, cached: true };
-      }
-
-      const { getRecommendationSnapshot, upsertRecommendationSnapshot } = await import("./db");
-      const durableSnapshot = await getRecommendationSnapshot(RECOMMENDATION_SNAPSHOT_KEY);
-      if (durableSnapshot && isRecommendationSnapshotFresh(durableSnapshot.expiresAt, new Date(now))) {
-        try {
-          const recommendations = JSON.parse(durableSnapshot.recommendationsJson);
-          const snapshot = {
-            recommendations,
-            generatedAt: durableSnapshot.generatedAt.toISOString(),
-            nextRefreshAt: durableSnapshot.expiresAt.toISOString(),
-            dataSource: durableSnapshot.dataSource as "nepse-data-api" | "stable-fallback",
-            methodology: durableSnapshot.methodology,
-          };
-          recommendationCache.set(RECOMMENDATION_SNAPSHOT_KEY, { ...snapshot, expiresAt: durableSnapshot.expiresAt.getTime() });
-          return { ...snapshot, cached: true };
-        } catch (error) {
-          console.warn("[Recommendations] Ignoring invalid durable snapshot:", error);
-        }
-      }
-
-      const { getNepseCompanies, getTodaysPrices } = await import("./nepse");
-      const { calculateAllSignals } = await import("./algorithms");
-      const { generateStableMockPriceHistory } = await import("./mockData");
-      const companies = await getNepseCompanies();
-      const prices = await getTodaysPrices();
-      const generatedAtDate = new Date();
-      const expiresAtDate = getRecommendationSnapshotExpiry(generatedAtDate);
-      const recommendations = companies.map((company: any) => {
-        const symbol = String(company.symbol || "").toUpperCase();
-        const signals = calculateAllSignals(generateStableMockPriceHistory(symbol, 60));
-        const price = prices.find((p: any) => String(p.symbol || "").toUpperCase() === symbol);
-        return {
-          ...company,
-          currentPrice: price?.lastTradedPrice || 0,
-          percentageChange: price?.percentageChange || 0,
-          signal: signals.consensusSignal,
-          rsi: signals.rsiValue,
-          macd: signals.macdValue,
-          rsiSignal: signals.rsiSignal,
-          macdSignal: signals.macdSignal,
-          bbSignal: signals.bbSignal,
-        };
-      });
-      const signalOrder: Record<string, number> = { "Strong Buy": 0, Buy: 1, Hold: 2, Sell: 3, "Strong Sell": 4 };
-      recommendations.sort((a: any, b: any) => (signalOrder[a.signal] ?? 5) - (signalOrder[b.signal] ?? 5) || String(a.symbol).localeCompare(String(b.symbol)));
-      const result = {
-        recommendations,
-        generatedAt: generatedAtDate.toISOString(),
-        nextRefreshAt: expiresAtDate.toISOString(),
-        dataSource: "stable-fallback" as const,
-        cached: false,
-        methodology: "RSI 14, MACD 12/26/9, and Bollinger Bands 20/2 consensus",
-      };
-      recommendationCache.set(RECOMMENDATION_SNAPSHOT_KEY, { ...result, expiresAt: expiresAtDate.getTime() });
-      try {
-        await upsertRecommendationSnapshot({
-          cacheKey: RECOMMENDATION_SNAPSHOT_KEY,
-          generatedAt: generatedAtDate,
-          expiresAt: expiresAtDate,
-          dataSource: result.dataSource,
-          methodology: result.methodology,
-          recommendationsJson: JSON.stringify(recommendations),
-        });
-      } catch (error) {
-        console.warn("[Recommendations] Durable snapshot write failed; keeping deterministic in-memory fallback:", error);
-      }
-      return result;
-    }),
+    getRecommendations: publicProcedure.query(async () => recommendationResolver.get()),
   }),
 
   portfolio: router({

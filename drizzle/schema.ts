@@ -88,7 +88,7 @@ export type Signal = typeof signals.$inferSelect;
 export type InsertSignal = typeof signals.$inferInsert;
 
 /**
- * Recommendation snapshots - durable 24-hour recommendation payloads.
+ * Recommendation snapshots - durable 30-day recommendation payloads.
  */
 export const recommendationSnapshots = mysqlTable("recommendationSnapshots", {
   id: int("id").autoincrement().primaryKey(),
