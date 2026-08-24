@@ -155,4 +155,4 @@
 - [x] Prevent unavailable current quotes from displaying as a false 100% loss
 - [x] Show unavailable quote state in portfolio totals and holdings while preserving model guidance
 - [x] Re-run validation and save the final checkpoint
-- [ ] Save a new checkpoint after the Phase 20/21 portfolio trade-plan and quote-availability changes are fully verified
+- [x] Save a new checkpoint after the Phase 20/21 portfolio trade-plan and quote-availability changes are fully verified
