@@ -89,7 +89,7 @@ describe("analysis.getRecommendations durable monthly snapshot", () => {
       alignedIndicators: expect.any(Number),
     });
     expect(upsertRecommendationSnapshot).toHaveBeenCalledWith(expect.objectContaining({
-      cacheKey: "all-30d-confidence-v1",
+      cacheKey: "all-30d-daily-v2",
       dataSource: "stable-fallback",
     }));
 

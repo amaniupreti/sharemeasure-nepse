@@ -43,6 +43,17 @@ type Recommendation = {
   confidenceLabel?: "High" | "Moderate" | "Low";
   signalAgreement?: string;
   alignedIndicators?: number;
+  dailyDecision?: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | "WAIT";
+  decisionScore?: number;
+  riskLevel?: "Low" | "Moderate" | "High" | "Avoid";
+  marketRegime?: string;
+  trendStrength?: number;
+  dataQualityScore?: number;
+  dataQualityLabel?: "Good" | "Watch" | "Insufficient";
+  volumeRatio?: number;
+  volatilityPercent?: number;
+  positionSizePct?: number;
+  actionPlan?: string;
 };
 
 export default function Recommendations() {
@@ -92,6 +103,19 @@ export default function Recommendations() {
     return Math.round(recommendations.reduce((sum, stock) => sum + (stock.confidenceScore ?? 0), 0) / recommendations.length);
   }, [recommendations]);
 
+  const dailyDecisionCounts = useMemo(() => {
+    return recommendations.reduce<Record<string, number>>((counts, stock) => {
+      const decision = stock.dailyDecision || "WAIT";
+      counts[decision] = (counts[decision] || 0) + 1;
+      return counts;
+    }, {});
+  }, [recommendations]);
+
+  const averageDataQuality = useMemo(() => {
+    if (recommendations.length === 0) return 0;
+    return Math.round(recommendations.reduce((sum, stock) => sum + (stock.dataQualityScore ?? 0), 0) / recommendations.length);
+  }, [recommendations]);
+
   const getSignalColor = (signal: string) => {
     switch (signal) {
       case "Strong Buy":
@@ -136,7 +160,7 @@ export default function Recommendations() {
             <h1 className="text-4xl font-bold tracking-tight text-foreground">Buy/Sell/Hold Recommendations</h1>
             <Badge variant="secondary" className="gap-1"><ShieldCheck className="h-3.5 w-3.5" /> Stable snapshot</Badge>
           </div>
-          <p className="mt-2 text-muted-foreground">All NEPSE stocks ranked by RSI, MACD, and Bollinger Bands consensus signals.</p>
+          <p className="mt-2 text-muted-foreground">A practical daily decision layer combining technical confirmation, trend, volatility, liquidity, and data quality.</p>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
             <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
             {generatedAt && (
@@ -204,9 +228,22 @@ export default function Recommendations() {
       <div className="rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 text-sm text-blue-900">
         <div className="flex items-start gap-3">
           <Gauge className="mt-0.5 h-4 w-4 shrink-0" />
-          <div><span className="font-semibold">Confidence is indicator agreement.</span> Each score shows how many of RSI, MACD, and Bollinger Bands point in the same direction; it is not a probability of profit.</div>
+          <div><span className="font-semibold">Confidence is indicator agreement; the daily decision is risk-adjusted.</span> The engine confirms trend, checks ATR volatility and recent liquidity, gates weak data, and returns WAIT instead of forcing a trade. Scores are not probabilities of profit.</div>
         </div>
       </div>
+
+      <Card className="border-border shadow-sm">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Daily-life playbook</CardTitle>
+          <CardDescription>Use the action plan as a checklist, not as an automatic order.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Action mix</p><p className="mt-1 font-semibold text-foreground">{dailyDecisionCounts.BUY || 0} buy · {dailyDecisionCounts.ACCUMULATE || 0} add</p><p className="text-xs text-muted-foreground">{dailyDecisionCounts.HOLD || 0} hold · {(dailyDecisionCounts.REDUCE || 0) + (dailyDecisionCounts.SELL || 0)} reduce/sell</p></div>
+          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Data quality</p><p className="mt-1 font-semibold text-foreground">{averageDataQuality}% average</p><p className="text-xs text-muted-foreground">WAIT when history is insufficient</p></div>
+          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Risk control</p><p className="mt-1 font-semibold text-foreground">ATR-based stop</p><p className="text-xs text-muted-foreground">1.5× ATR stop · 3× ATR target</p></div>
+          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Exposure rule</p><p className="mt-1 font-semibold text-foreground">Small tranches</p><p className="text-xs text-muted-foreground">Risk adjusts suggested size</p></div>
+        </CardContent>
+      </Card>
 
       {isError && (
         <Card className="border-red-200 bg-red-50">
@@ -249,6 +286,7 @@ export default function Recommendations() {
                         <TableHead className="text-right">Change</TableHead>
                         <TableHead className="text-right">RSI</TableHead>
                         <TableHead className="text-right">MACD</TableHead>
+                        <TableHead className="text-right">Daily view</TableHead>
                         <TableHead className="text-right">Confidence</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -261,6 +299,12 @@ export default function Recommendations() {
                           <TableCell className="text-right"><span className={stock.percentageChange >= 0 ? "text-green-600" : "text-red-600"}>{stock.percentageChange >= 0 ? "+" : ""}{stock.percentageChange.toFixed(2)}%</span></TableCell>
                           <TableCell className="text-right text-sm">{stock.rsi.toFixed(1)}</TableCell>
                           <TableCell className="text-right text-sm">{stock.macd.toFixed(4)}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex min-w-28 flex-col items-end gap-1" title={stock.actionPlan || undefined}>
+                              <span className={`font-semibold ${stock.dailyDecision === "BUY" || stock.dailyDecision === "ACCUMULATE" ? "text-green-700" : stock.dailyDecision === "SELL" || stock.dailyDecision === "REDUCE" ? "text-red-700" : stock.dailyDecision === "WAIT" ? "text-slate-600" : "text-amber-700"}`}>{stock.dailyDecision || "WAIT"}</span>
+                              <span className="text-[11px] text-muted-foreground">{stock.riskLevel || "Risk watch"} · {stock.marketRegime || "—"}</span>
+                            </div>
+                          </TableCell>
                           <TableCell className="text-right">
                             <div className="flex min-w-24 flex-col items-end gap-1">
                               <span className={`font-semibold ${stock.confidenceLabel === "High" ? "text-blue-700" : stock.confidenceLabel === "Moderate" ? "text-amber-700" : "text-muted-foreground"}`}>{stock.confidenceScore ?? 0}%</span>

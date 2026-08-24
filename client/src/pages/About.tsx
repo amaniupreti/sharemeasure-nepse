@@ -1,5 +1,5 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { TrendingUp, Activity, Zap } from "lucide-react";
+import { TrendingUp, Activity, Zap, ShieldCheck, Gauge, ShieldAlert } from "lucide-react";
 
 export default function About() {
   return (
@@ -17,13 +17,14 @@ export default function About() {
         </CardHeader>
         <CardContent className="space-y-4 text-foreground">
           <p>
-            ShareMeasure is a professional NEPSE stock analysis platform that combines three proven technical
-            analysis algorithms to generate reliable buy/sell signals for investors. Our goal is to provide
-            data-driven insights that help you make informed investment decisions.
+            ShareMeasure is a NEPSE stock analysis platform that combines technical indicators with risk and
+            data-quality checks to create a repeatable daily review process. The goal is not to predict every move,
+            but to make decisions more consistent, explainable, and disciplined.
           </p>
           <p>
-            We analyze all 641+ NEPSE-listed companies using real-time market data, calculating technical
-            indicators and consensus signals to identify potential trading opportunities.
+            We analyze the available NEPSE company and price data, calculate technical indicators, confirm the
+            broader trend, measure volatility and liquidity, and return WAIT when the available history is not
+            strong enough to support a decision.
           </p>
         </CardContent>
       </Card>
@@ -144,6 +145,28 @@ export default function About() {
         </Card>
       </div>
 
+      {/* Practical Daily Decision Framework */}
+      <Card className="border-primary/20 bg-primary/[0.03] shadow-sm">
+        <CardHeader>
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-1 h-6 w-6 flex-shrink-0 text-primary" />
+            <div>
+              <CardTitle>Practical Daily Decision Framework</CardTitle>
+              <CardDescription>How the signal becomes a usable routine instead of a single indicator guess</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4 text-foreground">
+          <p>The daily decision score combines the three technical signals with EMA trend confirmation, five-day momentum, recent volume versus its 20-day average, ATR-based volatility, and history completeness. The result is intentionally bounded: BUY and ACCUMULATE indicate staged entries, HOLD means wait for confirmation, REDUCE and SELL indicate protecting capital, and WAIT means the data should not be acted on.</p>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="rounded-lg border border-border/60 bg-card p-4"><Gauge className="mb-2 h-5 w-5 text-primary" /><p className="font-semibold">Trend confirmation</p><p className="mt-1 text-sm text-muted-foreground">EMA20 versus EMA50 and price position identify bullish, bearish, or range-bound conditions.</p></div>
+            <div className="rounded-lg border border-border/60 bg-card p-4"><ShieldAlert className="mb-2 h-5 w-5 text-rose-600" /><p className="font-semibold">Risk controls</p><p className="mt-1 text-sm text-muted-foreground">ATR sets a reference stop and target; higher volatility or weak liquidity reduces suggested exposure.</p></div>
+            <div className="rounded-lg border border-border/60 bg-card p-4"><ShieldCheck className="mb-2 h-5 w-5 text-emerald-600" /><p className="font-semibold">Data-quality gate</p><p className="mt-1 text-sm text-muted-foreground">Incomplete or insufficient history produces WAIT rather than a forced BUY or SELL.</p></div>
+          </div>
+          <p className="text-sm text-muted-foreground"><strong className="text-foreground">Suggested routine:</strong> review once after the daily close, check the action plan and your own thesis, enter in small tranches only when risk is acceptable, and record what would invalidate the idea.</p>
+        </CardContent>
+      </Card>
+
       {/* Consensus Signal */}
       <Card className="border-border shadow-sm">
         <CardHeader>
@@ -152,8 +175,9 @@ export default function About() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-foreground">
-            ShareMeasure combines signals from RSI, MACD, and Bollinger Bands to generate a consensus
-            recommendation. This multi-indicator approach reduces false signals and improves accuracy.
+            ShareMeasure combines signals from RSI, MACD, and Bollinger Bands to generate a technical consensus,
+            then filters that result through trend, volatility, liquidity, and data-quality checks. Agreement can
+            make a signal easier to interpret, but it does not guarantee accuracy or profit.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

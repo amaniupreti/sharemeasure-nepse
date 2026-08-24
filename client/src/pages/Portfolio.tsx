@@ -41,6 +41,17 @@ type Holding = {
   gainPercent: number;
   percentageChange: number;
   signal: "Strong Buy" | "Buy" | "Hold" | "Sell" | "Strong Sell";
+  dailyDecision: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | "WAIT";
+  decisionScore: number;
+  riskLevel: "Low" | "Moderate" | "High" | "Avoid";
+  marketRegime: string;
+  actionPlan: string;
+  positionSizePct: number;
+  suggestedEntry: number | null;
+  suggestedStop: number | null;
+  suggestedTarget: number | null;
+  rewardRiskRatio: number | null;
+  dataQualityLabel: "Good" | "Watch" | "Insufficient";
   status: string;
 };
 
@@ -68,6 +79,13 @@ const signalClass = (signal: string) => {
   if (signal === "Sell") return "bg-rose-50 text-rose-700 border-rose-200";
   if (signal === "Strong Sell") return "bg-red-100 text-red-800 border-red-300";
   return "bg-muted text-muted-foreground border-border";
+};
+
+const decisionClass = (decision: string) => {
+  if (decision === "BUY" || decision === "ACCUMULATE") return "bg-green-50 text-green-700 border-green-200";
+  if (decision === "SELL" || decision === "REDUCE") return "bg-rose-50 text-rose-700 border-rose-200";
+  if (decision === "WAIT") return "bg-slate-100 text-slate-700 border-slate-300";
+  return "bg-amber-50 text-amber-700 border-amber-200";
 };
 
 const dateValue = (value: string | Date | null | undefined) => {
@@ -138,20 +156,23 @@ export default function Portfolio() {
 
   const summary = useMemo(() => {
     const invested = holdings.reduce((sum, item) => sum + item.investedValue, 0);
-    const current = holdings.reduce((sum, item) => sum + item.currentValue, 0);
-    const gain = current - invested;
-    const buys = holdings.filter((item) => item.signal.includes("Buy")).length;
-    const sells = holdings.filter((item) => item.signal.includes("Sell")).length;
+    const pricedHoldings = holdings.filter((item) => item.currentPrice > 0);
+    const current = pricedHoldings.reduce((sum, item) => sum + item.currentValue, 0);
+    const pricedInvested = pricedHoldings.reduce((sum, item) => sum + item.investedValue, 0);
+    const gain = pricedHoldings.length > 0 ? current - pricedInvested : 0;
+    const buys = holdings.filter((item) => item.dailyDecision === "BUY" || item.dailyDecision === "ACCUMULATE").length;
+    const sells = holdings.filter((item) => item.dailyDecision === "SELL" || item.dailyDecision === "REDUCE").length;
     const recommendation = buys > sells ? (buys >= Math.max(2, holdings.length / 2) ? "Buy" : "Hold") : sells > buys ? (sells >= Math.max(2, holdings.length / 2) ? "Sell" : "Hold") : "Hold";
     return {
       invested,
       current,
       gain,
-      gainPercent: invested > 0 ? (gain / invested) * 100 : 0,
+      gainPercent: pricedInvested > 0 ? (gain / pricedInvested) * 100 : 0,
       recommendation,
       buyCount: buys,
       sellCount: sells,
       holdCount: holdings.length - buys - sells,
+      pricedCount: pricedHoldings.length,
     };
   }, [holdings]);
 
@@ -270,13 +291,13 @@ export default function Portfolio() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Invested cost</p><p className="mt-2 text-xl font-bold">{formatMoney(summary.invested)}</p></CardContent></Card>
-            <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Current value</p><p className="mt-2 text-xl font-bold">{formatMoney(summary.current)}</p></CardContent></Card>
-            <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Unrealized P/L</p><p className={`mt-2 text-xl font-bold ${summary.gain >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{formatMoney(summary.gain)}</p></CardContent></Card>
-            <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Portfolio return</p><p className={`mt-2 text-xl font-bold ${summary.gainPercent >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{summary.gainPercent >= 0 ? "+" : ""}{summary.gainPercent.toFixed(2)}%</p></CardContent></Card>
+            <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Current value</p><p className="mt-2 text-xl font-bold">{summary.pricedCount > 0 ? formatMoney(summary.current) : "Unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{summary.pricedCount}/{holdings.length} quotes available</p></CardContent></Card>
+            <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Unrealized P/L</p><p className={`mt-2 text-xl font-bold ${summary.pricedCount === 0 ? "text-muted-foreground" : summary.gain >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{summary.pricedCount > 0 ? formatMoney(summary.gain) : "Unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">Based on priced holdings only</p></CardContent></Card>
+            <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Portfolio return</p><p className={`mt-2 text-xl font-bold ${summary.pricedCount === 0 ? "text-muted-foreground" : summary.gainPercent >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{summary.pricedCount > 0 ? `${summary.gainPercent >= 0 ? "+" : ""}${summary.gainPercent.toFixed(2)}%` : "Unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">Not calculated for missing quotes</p></CardContent></Card>
             <Card className="border-primary/30 bg-primary/[0.04]"><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">Overall view</p><Badge className={`mt-2 ${signalClass(summary.recommendation)}`} variant="outline">{summary.recommendation}</Badge><p className="mt-2 text-xs text-muted-foreground">{summary.buyCount} buy · {summary.holdCount} hold · {summary.sellCount} sell</p></CardContent></Card>
           </div>
 
-          <Card className="border-border/80 bg-muted/20"><CardContent className="flex flex-col gap-3 p-4 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between"><span><strong className="text-foreground">Portfolio view:</strong> {summary.recommendation} based on the current holding-level consensus signals.</span><span className="text-xs">Technical signals are decision support, not guaranteed outcomes.</span></CardContent></Card>
+          <Card className="border-border/80 bg-muted/20"><CardContent className="flex flex-col gap-3 p-4 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between"><span><strong className="text-foreground">Portfolio view:</strong> {summary.recommendation} based on risk-aware daily decisions across your holdings.</span><span className="text-xs">Technical signals are decision support, not guaranteed outcomes.</span></CardContent></Card>
         </>
       )}
 
@@ -286,15 +307,15 @@ export default function Portfolio() {
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader><TableRow className="border-t"><TableHead>Stock</TableHead><TableHead>Position</TableHead><TableHead>Price plan</TableHead><TableHead>Value / P&L</TableHead><TableHead>Technical view</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow className="border-t"><TableHead>Stock</TableHead><TableHead>Position</TableHead><TableHead>Price plan</TableHead><TableHead>Value / P&L</TableHead><TableHead>Daily plan</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                 <TableBody>{holdings.map((holding) => {
                   const allocation = summary.current > 0 ? (holding.currentValue / summary.current) * 100 : 0;
                   return <TableRow key={holding.id} className="align-top hover:bg-muted/40">
                     <TableCell><p className="font-semibold text-foreground">{holding.symbol}</p><p className="mt-1 text-xs text-muted-foreground">{displayPurchaseDate(holding.purchaseDate)}</p><p className="text-xs text-muted-foreground">{allocation.toFixed(1)}% allocation</p></TableCell>
                     <TableCell><p>{holding.quantity.toLocaleString()} shares</p><p className="mt-1 text-xs text-muted-foreground">Avg. {formatMoney(holding.buyPrice)}</p><p className="text-xs text-muted-foreground">Fees {formatMoney(holding.fees || 0)}</p></TableCell>
-                    <TableCell><p className="text-sm">Now {formatMoney(holding.currentPrice)}</p><p className="mt-1 text-xs text-emerald-700">Target {holding.targetPrice ? formatMoney(holding.targetPrice) : "Not set"}</p><p className="text-xs text-rose-700">Stop {holding.stopLoss ? formatMoney(holding.stopLoss) : "Not set"}</p></TableCell>
-                    <TableCell><p className="text-sm">{formatMoney(holding.currentValue)}</p><p className={`mt-1 text-sm font-medium ${holding.gain >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{holding.gain >= 0 ? "+" : ""}{formatMoney(holding.gain)} ({holding.gainPercent >= 0 ? "+" : ""}{holding.gainPercent.toFixed(2)}%)</p></TableCell>
-                    <TableCell><Badge className={signalClass(holding.signal)} variant="outline">{holding.signal}</Badge><p className="mt-2 text-xs font-medium text-foreground">{holding.status}</p>{holding.notes && <p className="mt-1 max-w-[220px] truncate text-xs text-muted-foreground" title={holding.notes}>{holding.notes}</p>}</TableCell>
+                    <TableCell><p className="text-sm">Now {holding.currentPrice > 0 ? formatMoney(holding.currentPrice) : "Unavailable"}</p><p className="mt-1 text-xs text-emerald-700">Target {holding.targetPrice ? formatMoney(holding.targetPrice) : "Not set"}</p><p className="text-xs text-rose-700">Stop {holding.stopLoss ? formatMoney(holding.stopLoss) : "Not set"}</p><div className="mt-2 border-t border-border/60 pt-2 text-xs text-primary"><p>Model entry {holding.suggestedEntry ? formatMoney(holding.suggestedEntry) : "—"}</p><p>Model stop {holding.suggestedStop ? formatMoney(holding.suggestedStop) : "—"}</p><p>Model target {holding.suggestedTarget ? formatMoney(holding.suggestedTarget) : "—"}</p><p>Max size {holding.positionSizePct}%</p></div></TableCell>
+                    <TableCell>{holding.currentPrice > 0 ? <><p className="text-sm">{formatMoney(holding.currentValue)}</p><p className={`mt-1 text-sm font-medium ${holding.gain >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{holding.gain >= 0 ? "+" : ""}{formatMoney(holding.gain)} ({holding.gainPercent >= 0 ? "+" : ""}{holding.gainPercent.toFixed(2)}%)</p></> : <><p className="text-sm text-muted-foreground">Quote unavailable</p><p className="mt-1 text-xs text-muted-foreground">P/L not calculated</p></>}</TableCell>
+                    <TableCell><Badge className={decisionClass(holding.dailyDecision)} variant="outline">{holding.dailyDecision}</Badge><p className="mt-2 text-xs font-medium text-foreground">{holding.status}</p><p className="mt-1 text-xs text-muted-foreground">{holding.riskLevel} risk · {holding.marketRegime}</p><p className="mt-1 max-w-[250px] text-xs text-muted-foreground" title={holding.actionPlan}>{holding.actionPlan}</p><p className="mt-1 text-[11px] text-muted-foreground">Technical: {holding.signal} · Data: {holding.dataQualityLabel}</p>{holding.notes && <p className="mt-1 max-w-[220px] truncate text-xs text-muted-foreground" title={holding.notes}>{holding.notes}</p>}</TableCell>
                     <TableCell><div className="flex justify-end gap-1"><Button variant="ghost" size="sm" onClick={() => openEditDialog(holding)} aria-label={`Edit ${holding.symbol}`}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="sm" onClick={() => deleteMutation.mutate(holding.id)} disabled={deleteMutation.isPending} aria-label={`Remove ${holding.symbol}`}><Trash2 className="h-4 w-4 text-rose-600" /></Button></div></TableCell>
                   </TableRow>;
                 })}</TableBody>

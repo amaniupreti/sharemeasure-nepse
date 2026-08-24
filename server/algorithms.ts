@@ -12,6 +12,10 @@ export interface PriceData {
   volume: number;
 }
 
+export type SignalCalculationOptions = {
+  historySource?: "live" | "stable-fallback";
+};
+
 export interface SignalResult {
   rsiValue: number;
   rsiSignal: "BUY" | "SELL" | "HOLD";
@@ -24,6 +28,24 @@ export interface SignalResult {
   bbLowerBand: number;
   bbSignal: "BUY" | "SELL" | "HOLD";
   consensusSignal: "Strong Buy" | "Buy" | "Hold" | "Sell" | "Strong Sell";
+  trendSignal: "BUY" | "SELL" | "HOLD";
+  trendStrength: number;
+  marketRegime: "Bullish trend" | "Bearish trend" | "Range-bound" | "Insufficient data";
+  volatilityPercent: number;
+  averageTrueRange: number;
+  volumeRatio: number;
+  dataQualityScore: number;
+  dataQualityLabel: "Good" | "Watch" | "Insufficient";
+  decisionScore: number;
+  dailyDecision: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | "WAIT";
+  riskLevel: "Low" | "Moderate" | "High" | "Avoid";
+  positionSizePct: number;
+  suggestedEntry: number | null;
+  suggestedStop: number | null;
+  suggestedTarget: number | null;
+  rewardRiskRatio: number | null;
+  actionPlan: string;
+  reasons: string[];
 }
 
 /**
@@ -278,9 +300,145 @@ export function calculateConsensusSignal(
 }
 
 /**
+ * Practical daily decision layer.
+ *
+ * The original indicators are deliberately kept intact. This layer adds the
+ * safeguards that make a signal usable in a daily routine: trend confirmation,
+ * ATR-based volatility, liquidity confirmation, history sufficiency, and a
+ * bounded decision score. It is not a promise of profit and returns WAIT when
+ * the input is not reliable enough to act on.
+ */
+export function calculatePracticalDecision(
+  priceData: PriceData[],
+  indicators: Pick<SignalResult, "rsiValue" | "rsiSignal" | "macdSignal" | "bbSignal">,
+  options: SignalCalculationOptions = {},
+): Pick<SignalResult, "trendSignal" | "trendStrength" | "marketRegime" | "volatilityPercent" | "averageTrueRange" | "volumeRatio" | "dataQualityScore" | "dataQualityLabel" | "decisionScore" | "dailyDecision" | "riskLevel" | "positionSizePct" | "suggestedEntry" | "suggestedStop" | "suggestedTarget" | "rewardRiskRatio" | "actionPlan" | "reasons"> {
+  const valid = priceData.filter((point) =>
+    point.date instanceof Date && Number.isFinite(point.date.getTime()) &&
+    Number.isFinite(point.close) && point.close > 0 &&
+    Number.isFinite(point.high) && point.high >= point.close &&
+    Number.isFinite(point.low) && point.low > 0 && point.low <= point.close &&
+    Number.isFinite(point.volume) && point.volume >= 0,
+  );
+  const closes = valid.map((point) => point.close);
+  const currentPrice = closes.at(-1) ?? 0;
+  const expectedHistory = 60;
+  const completenessScore = Math.min(100, (valid.length / expectedHistory) * 100);
+  const volumeCoverage = valid.filter((point) => point.volume > 0).length / Math.max(1, expectedHistory);
+  const sourceFactor = options.historySource === "stable-fallback" ? 0.7 : 1;
+  const dataQualityScore = Math.round(Math.max(0, Math.min(100, (completenessScore * 0.7 + volumeCoverage * 100 * 0.3) * sourceFactor)));
+  const dataQualityLabel: "Good" | "Watch" | "Insufficient" = dataQualityScore >= 90 ? "Good" : dataQualityScore >= 60 ? "Watch" : "Insufficient";
+
+  if (valid.length < 30 || currentPrice <= 0) {
+    return {
+      trendSignal: "HOLD",
+      trendStrength: 0,
+      marketRegime: "Insufficient data",
+      volatilityPercent: 0,
+      averageTrueRange: 0,
+      volumeRatio: 0,
+      dataQualityScore,
+      dataQualityLabel,
+      decisionScore: 0,
+      dailyDecision: "WAIT",
+      riskLevel: "Avoid",
+      positionSizePct: 0,
+      suggestedEntry: null,
+      suggestedStop: null,
+      suggestedTarget: null,
+      rewardRiskRatio: null,
+      actionPlan: "Wait for at least 30 valid daily candles before acting on a technical signal.",
+      reasons: ["History is too short for a dependable daily decision."],
+    };
+  }
+
+  const ema = (values: number[], period: number): number => {
+    if (values.length < period) return values.at(-1) ?? 0;
+    const multiplier = 2 / (period + 1);
+    let value = values.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
+    for (const item of values.slice(period)) value = item * multiplier + value * (1 - multiplier);
+    return value;
+  };
+  const ema20 = ema(closes, 20);
+  const ema50 = ema(closes, 50);
+  const previousEma20 = ema(closes.slice(0, -1), 20);
+  const trendGapPercent = currentPrice > 0 ? ((ema20 - ema50) / currentPrice) * 100 : 0;
+  const trendSlopePercent = currentPrice > 0 ? ((ema20 - previousEma20) / currentPrice) * 100 : 0;
+  const trendStrength = Math.round(Math.min(100, Math.abs(trendGapPercent) * 18 + Math.abs(trendSlopePercent) * 45));
+  const rawTrendSignal: "BUY" | "SELL" | "HOLD" = currentPrice > ema20 && ema20 > ema50 ? "BUY" : currentPrice < ema20 && ema20 < ema50 ? "SELL" : "HOLD";
+  const trendSignal: "BUY" | "SELL" | "HOLD" = trendStrength >= 20 ? rawTrendSignal : "HOLD";
+  const marketRegime: "Bullish trend" | "Bearish trend" | "Range-bound" | "Insufficient data" = trendSignal === "BUY" ? "Bullish trend" : trendSignal === "SELL" ? "Bearish trend" : "Range-bound";
+
+  const trueRanges: number[] = [];
+  for (let index = 0; index < valid.length; index += 1) {
+    const point = valid[index];
+    const previousClose = valid[index - 1]?.close ?? point.close;
+    trueRanges.push(Math.max(point.high - point.low, Math.abs(point.high - previousClose), Math.abs(point.low - previousClose)));
+  }
+  const atrWindow = trueRanges.slice(-14);
+  const averageTrueRange = atrWindow.reduce((sum, value) => sum + value, 0) / Math.max(1, atrWindow.length);
+  const volatilityPercent = currentPrice > 0 ? Math.round((averageTrueRange / currentPrice) * 10000) / 100 : 0;
+  const recentVolume = valid.at(-1)?.volume ?? 0;
+  const averageVolume = valid.slice(-21, -1).reduce((sum, point) => sum + point.volume, 0) / Math.max(1, valid.slice(-21, -1).length);
+  const volumeRatio = averageVolume > 0 ? Math.round((recentVolume / averageVolume) * 100) / 100 : 1;
+  const fiveDayChange = closes.length >= 6 ? ((currentPrice - closes.at(-6)!) / closes.at(-6)!) * 100 : 0;
+
+  const directionValue = (signal: "BUY" | "SELL" | "HOLD") => signal === "BUY" ? 1 : signal === "SELL" ? -1 : 0;
+  const rawScore =
+    directionValue(indicators.rsiSignal) * 18 +
+    directionValue(indicators.macdSignal) * 18 +
+    directionValue(indicators.bbSignal) * 12 +
+    directionValue(trendSignal) * 24 +
+    (fiveDayChange >= 2 ? 10 : fiveDayChange <= -2 ? -10 : 0) +
+    (volumeRatio >= 1.2 ? directionValue(trendSignal) * 8 : volumeRatio < 0.6 ? -directionValue(trendSignal) * 4 : 0);
+  const decisionScore = Math.max(-100, Math.min(100, Math.round(rawScore * (dataQualityScore / 100))));
+
+  const riskLevel: "Low" | "Moderate" | "High" | "Avoid" = dataQualityScore < 60 ? "Avoid" : volatilityPercent >= 5 || volumeRatio < 0.45 ? "High" : volatilityPercent >= 3.5 || volumeRatio < 0.7 ? "Moderate" : "Low";
+  const dailyDecision: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | "WAIT" = dataQualityScore < 60 ? "WAIT" : decisionScore >= 60 ? "BUY" : decisionScore >= 35 ? "ACCUMULATE" : decisionScore <= -60 ? "SELL" : decisionScore <= -35 ? "REDUCE" : "HOLD";
+  const isBuyPlan = dailyDecision === "BUY" || dailyDecision === "ACCUMULATE";
+  const isSellPlan = dailyDecision === "SELL" || dailyDecision === "REDUCE";
+  const stopDistance = averageTrueRange * 1.5;
+  const targetDistance = averageTrueRange * 3;
+  const suggestedEntry = isBuyPlan ? Math.round(currentPrice * 100) / 100 : null;
+  const suggestedStop = isBuyPlan ? Math.round(Math.max(0, currentPrice - stopDistance) * 100) / 100 : isSellPlan ? Math.round((currentPrice + stopDistance) * 100) / 100 : null;
+  const suggestedTarget = isBuyPlan ? Math.round((currentPrice + targetDistance) * 100) / 100 : isSellPlan ? Math.round(Math.max(0, currentPrice - targetDistance) * 100) / 100 : null;
+  const rewardRiskRatio = isBuyPlan || isSellPlan ? 2 : null;
+  const basePosition = riskLevel === "Low" ? 10 : riskLevel === "Moderate" ? 5 : 2;
+  const positionSizePct = isBuyPlan ? basePosition : 0;
+  const actionPlan = dailyDecision === "BUY" ? "Enter only in small tranches; keep the ATR stop and do not chase a gap-up." : dailyDecision === "ACCUMULATE" ? "Accumulate gradually on confirmation or pullbacks; keep total exposure capped." : dailyDecision === "SELL" ? "Reduce or exit according to your plan; protect capital before seeking a re-entry." : dailyDecision === "REDUCE" ? "Trim exposure and review the thesis; avoid adding until trend and volume improve." : dailyDecision === "WAIT" ? "Do not open a new position until data quality improves." : "Hold and review at the next daily close; do not add without fresh confirmation.";
+  const reasons = [
+    `Trend: ${marketRegime.toLowerCase()} (${trendStrength}% strength).`,
+    `Technical vote: RSI ${indicators.rsiSignal}, MACD ${indicators.macdSignal}, Bollinger Bands ${indicators.bbSignal}.`,
+    `Risk: ${volatilityPercent.toFixed(2)}% ATR volatility with ${volumeRatio.toFixed(2)}x recent volume versus its 20-day average.`,
+    `Data quality: ${dataQualityScore}% (${dataQualityLabel.toLowerCase()}).`,
+  ];
+
+  return {
+    trendSignal,
+    trendStrength,
+    marketRegime,
+    volatilityPercent,
+    averageTrueRange: Math.round(averageTrueRange * 100) / 100,
+    volumeRatio,
+    dataQualityScore,
+    dataQualityLabel,
+    decisionScore,
+    dailyDecision,
+    riskLevel,
+    positionSizePct,
+    suggestedEntry,
+    suggestedStop,
+    suggestedTarget,
+    rewardRiskRatio,
+    actionPlan,
+    reasons,
+  };
+}
+
+/**
  * Calculate all signals for a given set of price data
  */
-export function calculateAllSignals(priceData: PriceData[]): SignalResult {
+export function calculateAllSignals(priceData: PriceData[], options: SignalCalculationOptions = {}): SignalResult {
   if (priceData.length === 0) {
     return {
       rsiValue: 0,
@@ -294,6 +452,24 @@ export function calculateAllSignals(priceData: PriceData[]): SignalResult {
       bbLowerBand: 0,
       bbSignal: "HOLD",
       consensusSignal: "Hold",
+      trendSignal: "HOLD",
+      trendStrength: 0,
+      marketRegime: "Insufficient data",
+      volatilityPercent: 0,
+      averageTrueRange: 0,
+      volumeRatio: 0,
+      dataQualityScore: 0,
+      dataQualityLabel: "Insufficient",
+      decisionScore: 0,
+      dailyDecision: "WAIT",
+      riskLevel: "Avoid",
+      positionSizePct: 0,
+      suggestedEntry: null,
+      suggestedStop: null,
+      suggestedTarget: null,
+      rewardRiskRatio: null,
+      actionPlan: "Wait for enough valid price and volume history before making a decision.",
+      reasons: ["Insufficient price history for a reliable daily decision."],
     };
   }
 
@@ -305,8 +481,14 @@ export function calculateAllSignals(priceData: PriceData[]): SignalResult {
   const macd = calculateMACD(closePrices);
   const bb = calculateBollingerBands(closePrices, 20);
 
-  // Calculate consensus
+  // Calculate consensus and the practical daily decision layer.
   const consensus = calculateConsensusSignal(rsi.signal, macd.signal, bb.signal);
+  const practical = calculatePracticalDecision(priceData, {
+    rsiValue: rsi.value,
+    rsiSignal: rsi.signal,
+    macdSignal: macd.signal,
+    bbSignal: bb.signal,
+  }, options);
 
   return {
     rsiValue: rsi.value,
@@ -320,5 +502,6 @@ export function calculateAllSignals(priceData: PriceData[]): SignalResult {
     bbLowerBand: bb.lowerBand,
     bbSignal: bb.signal,
     consensusSignal: consensus,
+    ...practical,
   };
 }

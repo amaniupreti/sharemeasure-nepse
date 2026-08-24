@@ -5,6 +5,7 @@ import {
   calculateBollingerBands,
   calculateConsensusSignal,
   calculateAllSignals,
+  calculatePracticalDecision,
   PriceData,
 } from "./algorithms";
 
@@ -157,6 +158,65 @@ describe("Technical Analysis Algorithms", () => {
       const result = calculateAllSignals([]);
       expect(result.rsiValue).toBe(0);
       expect(result.consensusSignal).toBe("Hold");
+    });
+  });
+
+  describe("Practical daily decision layer", () => {
+    const makeHistory = (length: number, rising = true): PriceData[] => Array.from({ length }, (_, index) => {
+      const close = rising ? 100 + index * 2 : 220 - index * 2;
+      return {
+        date: new Date(2026, 0, index + 1),
+        open: close - 1,
+        high: close + 2,
+        low: close - 2,
+        close,
+        volume: index === length - 1 ? 1500 : 1000,
+      };
+    });
+
+    it("blocks action when history is insufficient", () => {
+      const result = calculatePracticalDecision(makeHistory(20), {
+        rsiValue: 25,
+        rsiSignal: "BUY",
+        macdSignal: "BUY",
+        bbSignal: "BUY",
+      });
+
+      expect(result.dailyDecision).toBe("WAIT");
+      expect(result.riskLevel).toBe("Avoid");
+      expect(result.positionSizePct).toBe(0);
+      expect(result.suggestedEntry).toBeNull();
+    });
+
+    it("confirms a rising trend and creates a bounded ATR trade plan", () => {
+      const result = calculatePracticalDecision(makeHistory(60), {
+        rsiValue: 55,
+        rsiSignal: "HOLD",
+        macdSignal: "BUY",
+        bbSignal: "BUY",
+      });
+
+      expect(result.marketRegime).toBe("Bullish trend");
+      expect(result.trendSignal).toBe("BUY");
+      expect(result.dailyDecision).toBe("BUY");
+      expect(result.riskLevel).toBe("Low");
+      expect(result.dataQualityScore).toBe(100);
+      expect(result.volumeRatio).toBeGreaterThan(1);
+      expect(result.suggestedEntry).toBeGreaterThan(0);
+      expect(result.suggestedStop).toBeLessThan(result.suggestedEntry!);
+      expect(result.suggestedTarget).toBeGreaterThan(result.suggestedEntry!);
+      expect(result.rewardRiskRatio).toBe(2);
+      expect(result.positionSizePct).toBeGreaterThan(0);
+
+      const fallbackResult = calculatePracticalDecision(makeHistory(60), {
+        rsiValue: 55,
+        rsiSignal: "HOLD",
+        macdSignal: "BUY",
+        bbSignal: "BUY",
+      }, { historySource: "stable-fallback" });
+      expect(fallbackResult.dataQualityScore).toBe(70);
+      expect(fallbackResult.dataQualityLabel).toBe("Watch");
+      expect(fallbackResult.decisionScore).toBeLessThan(result.decisionScore);
     });
   });
 });

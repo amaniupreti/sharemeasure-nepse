@@ -152,3 +152,22 @@ export function generateStableMockPriceHistory(symbol: string, days: number = 60
 
   return data;
 }
+
+
+/**
+ * Scale fallback candles to a known latest market price. This preserves the
+ * shape of the deterministic series while keeping trade-plan levels in the
+ * same price units as the current NEPSE quote.
+ */
+export function anchorPriceHistory<T extends { open: number; high: number; low: number; close: number }>(history: T[], targetPrice: number | null | undefined): T[] {
+  const latestClose = history.at(-1)?.close ?? 0;
+  if (!targetPrice || targetPrice <= 0 || latestClose <= 0) return history;
+  const scale = targetPrice / latestClose;
+  return history.map((point) => ({
+    ...point,
+    open: Math.round(point.open * scale * 100) / 100,
+    high: Math.round(point.high * scale * 100) / 100,
+    low: Math.round(point.low * scale * 100) / 100,
+    close: Math.round(point.close * scale * 100) / 100,
+  }));
+}

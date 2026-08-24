@@ -71,12 +71,19 @@ export default function StockAnalysis() {
     return null;
   };
 
+  const getDecisionBadgeColor = (decision: string) => {
+    if (decision === "BUY" || decision === "ACCUMULATE") return "bg-green-50 text-green-700 border-green-200";
+    if (decision === "SELL" || decision === "REDUCE") return "bg-red-50 text-red-700 border-red-200";
+    if (decision === "WAIT") return "bg-slate-100 text-slate-700 border-slate-300";
+    return "bg-yellow-50 text-yellow-700 border-yellow-200";
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-4xl font-bold text-foreground">Stock Analysis</h1>
-        <p className="text-muted-foreground mt-2">Search and analyze any NEPSE-listed stock with AI-powered recommendations</p>
+        <p className="text-muted-foreground mt-2">Search and review any NEPSE-listed stock with explainable technical and risk signals</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -172,24 +179,44 @@ export default function StockAnalysis() {
                     : "border-yellow-300 bg-yellow-50/30"
                 }`}>
                   <CardHeader>
-                    <CardTitle>Consensus Recommendation</CardTitle>
-                    <CardDescription>Combined analysis from all three algorithms</CardDescription>
+                    <CardTitle>Daily Decision</CardTitle>
+                    <CardDescription>Technical consensus is filtered through trend, volatility, liquidity, and data-quality safeguards.</CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <div className="text-center py-6">
-                      <div className="flex items-center justify-center gap-2 mb-3">
-                        {getSignalIcon(signalData.signals.consensusSignal)}
-                        <Badge className={`${getSignalBadgeColor(signalData.signals.consensusSignal)} text-lg px-4 py-2 border`}>
-                          {signalData.signals.consensusSignal}
-                        </Badge>
+                  <CardContent className="space-y-5">
+                    <div className="flex flex-col gap-4 rounded-xl border border-border bg-background/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recommended action</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Badge className={`${getDecisionBadgeColor(signalData.signals.dailyDecision)} border text-lg px-4 py-2`}>
+                            {signalData.signals.dailyDecision}
+                          </Badge>
+                          <Badge variant="outline">Score {signalData.signals.decisionScore > 0 ? "+" : ""}{signalData.signals.decisionScore}</Badge>
+                          <Badge variant="outline">{signalData.signals.riskLevel} risk</Badge>
+                        </div>
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        {signalData.signals.consensusSignal.includes("Strong Buy") && "Highest confidence buy signal - all indicators align bullish"}
-                        {signalData.signals.consensusSignal === "Buy" && "Moderate buy confidence - 2 out of 3 indicators suggest buying"}
-                        {signalData.signals.consensusSignal === "Hold" && "Mixed signals - wait for clearer market direction"}
-                        {signalData.signals.consensusSignal === "Sell" && "Moderate sell confidence - 2 out of 3 indicators suggest selling"}
-                        {signalData.signals.consensusSignal.includes("Strong Sell") && "Highest confidence sell signal - all indicators align bearish"}
-                      </p>
+                      <div className="text-left sm:text-right">
+                        <p className="text-xs text-muted-foreground">Technical consensus</p>
+                        <p className="mt-1 font-semibold text-foreground">{signalData.signals.consensusSignal}</p>
+                        <p className="text-xs text-muted-foreground">{signalData.signals.rsiSignal} · {signalData.signals.macdSignal} · {signalData.signals.bbSignal}</p>
+                      </div>
+                    </div>
+                    <p className="text-sm leading-6 text-muted-foreground">{signalData.signals.actionPlan}</p>
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                      <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Market regime</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.marketRegime}</p><p className="text-xs text-muted-foreground">{signalData.signals.trendStrength}% trend strength</p></div>
+                      <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Volatility</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.volatilityPercent.toFixed(2)}% ATR</p><p className="text-xs text-muted-foreground">Risk expands with volatility</p></div>
+                      <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Liquidity check</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.volumeRatio.toFixed(2)}× volume</p><p className="text-xs text-muted-foreground">vs. 20-day average</p></div>
+                      <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Data quality</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.dataQualityScore}% · {signalData.signals.dataQualityLabel}</p><p className="text-xs text-muted-foreground">No trade if insufficient</p></div>
+                    </div>
+                    {(signalData.signals.suggestedEntry || signalData.signals.suggestedStop || signalData.signals.suggestedTarget) && (
+                      <div className="grid grid-cols-2 gap-3 border-t border-border pt-4 md:grid-cols-4">
+                        <div><p className="text-xs text-muted-foreground">Suggested entry</p><p className="font-semibold text-foreground">Rs. {signalData.signals.suggestedEntry?.toFixed(2) || "—"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">ATR stop</p><p className="font-semibold text-foreground">Rs. {signalData.signals.suggestedStop?.toFixed(2) || "—"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">ATR target</p><p className="font-semibold text-foreground">Rs. {signalData.signals.suggestedTarget?.toFixed(2) || "—"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Suggested size</p><p className="font-semibold text-foreground">{signalData.signals.positionSizePct}% max</p></div>
+                      </div>
+                    )}
+                    <div className="space-y-1 rounded-lg bg-blue-50/60 p-3 text-xs text-blue-900">
+                      {signalData.signals.reasons.map((reason: string) => <p key={reason}>• {reason}</p>)}
                     </div>
                   </CardContent>
                 </Card>
@@ -315,7 +342,7 @@ export default function StockAnalysis() {
                 <div className="text-center">
                   <Search className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" />
                   <p className="text-lg font-semibold text-foreground mb-2">Select a Stock</p>
-                  <p className="text-muted-foreground">Search and select a stock to view AI-powered buy/sell/hold recommendations</p>
+                  <p className="text-muted-foreground">Search and select a stock to view its technical consensus, daily action plan, and risk controls</p>
                 </div>
               </CardContent>
             </Card>

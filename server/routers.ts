@@ -34,19 +34,31 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
   build: async () => {
     const { getNepseCompanies, getTodaysPrices } = await import("./nepse");
     const { calculateAllSignals } = await import("./algorithms");
-    const { generateStableMockPriceHistory } = await import("./mockData");
+    const { generateStableMockPriceHistory, anchorPriceHistory } = await import("./mockData");
     const companies = await getNepseCompanies();
     const prices = await getTodaysPrices();
     const recommendations = companies.map((company: any) => {
       const symbol = String(company.symbol || "").toUpperCase();
-      const signals = calculateAllSignals(generateStableMockPriceHistory(symbol, 60));
-      const confidence = calculateRecommendationConfidence([signals.rsiSignal, signals.macdSignal, signals.bbSignal]);
       const price = prices.find((p: any) => String(p.symbol || "").toUpperCase() === symbol);
+      const history = anchorPriceHistory(generateStableMockPriceHistory(symbol, 60), price?.lastTradedPrice);
+      const signals = calculateAllSignals(history, { historySource: "stable-fallback" });
+      const confidence = calculateRecommendationConfidence([signals.rsiSignal, signals.macdSignal, signals.bbSignal]);
       return {
         ...company,
         currentPrice: price?.lastTradedPrice || 0,
         percentageChange: price?.percentageChange || 0,
         signal: signals.consensusSignal,
+        dailyDecision: signals.dailyDecision,
+        decisionScore: signals.decisionScore,
+        riskLevel: signals.riskLevel,
+        marketRegime: signals.marketRegime,
+        trendStrength: signals.trendStrength,
+        dataQualityScore: signals.dataQualityScore,
+        dataQualityLabel: signals.dataQualityLabel,
+        volumeRatio: signals.volumeRatio,
+        volatilityPercent: signals.volatilityPercent,
+        positionSizePct: signals.positionSizePct,
+        actionPlan: signals.actionPlan,
         rsi: signals.rsiValue,
         macd: signals.macdValue,
         rsiSignal: signals.rsiSignal,
@@ -56,6 +68,7 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
         confidenceLabel: confidence.label,
         signalAgreement: confidence.agreement,
         alignedIndicators: confidence.alignedIndicators,
+        reasons: signals.reasons,
       };
     });
     const signalOrder: Record<string, number> = { "Strong Buy": 0, Buy: 1, Hold: 2, Sell: 3, "Strong Sell": 4 };
@@ -63,7 +76,7 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
     return {
       recommendations,
       dataSource: "stable-fallback" as const,
-      methodology: "RSI 14, MACD 12/26/9, and Bollinger Bands 20/2 consensus",
+      methodology: "Risk-aware daily framework: RSI 14, MACD 12/26/9, Bollinger Bands 20/2, EMA trend confirmation, ATR volatility, volume, and data-quality gates",
     };
   },
   onPersistError: (error) => {
@@ -115,9 +128,19 @@ export const appRouter = router({
   analysis: router({
     getSignals: publicProcedure.input(z.string()).query(async ({ input: symbol }) => {
       const { calculateAllSignals } = await import("./algorithms");
-      const { generateStableMockPriceHistory } = await import("./mockData");
-      const priceData = generateStableMockPriceHistory(symbol, 60);
-      return { symbol, signals: calculateAllSignals(priceData), priceData: priceData.slice(-20), dataSource: "stable-fallback" as const };
+      const { getTodaysPrices } = await import("./nepse");
+      const { generateStableMockPriceHistory, anchorPriceHistory } = await import("./mockData");
+      const todaysPrices = await getTodaysPrices();
+      const quote = todaysPrices.find((price: any) => String(price.symbol || "").toUpperCase() === String(symbol).toUpperCase());
+      const priceData = anchorPriceHistory(generateStableMockPriceHistory(symbol, 60), quote?.lastTradedPrice);
+      const signals = calculateAllSignals(priceData, { historySource: "stable-fallback" });
+      return {
+        symbol,
+        signals,
+        priceData: priceData.slice(-20),
+        dataSource: "stable-fallback" as const,
+        methodology: "Risk-aware daily framework with technical confirmation, ATR risk controls, liquidity checks, and a no-trade data-quality gate",
+      };
     }),
 
     getRecommendations: publicProcedure.query(async () => recommendationResolver.get()),
@@ -142,7 +165,7 @@ export const appRouter = router({
       const { getUserPortfolio } = await import("./db");
       const { getTodaysPrices } = await import("./nepse");
       const { calculateAllSignals } = await import("./algorithms");
-      const { generateMockPriceHistory } = await import("./mockData");
+      const { generateStableMockPriceHistory, anchorPriceHistory } = await import("./mockData");
       const holdings = await getUserPortfolio(ctx.user.id);
       const prices = await getTodaysPrices();
 
@@ -153,7 +176,8 @@ export const appRouter = router({
         const investedValue = holding.buyPrice * holding.quantity + (holding.fees || 0);
         const gain = currentValue - investedValue;
         const gainPercent = investedValue > 0 ? (gain / investedValue) * 100 : 0;
-        const signals = calculateAllSignals(generateMockPriceHistory(60));
+        const history = anchorPriceHistory(generateStableMockPriceHistory(holding.symbol, 60), lastPrice);
+        const signals = calculateAllSignals(history, { historySource: "stable-fallback" });
         const signal = signals.consensusSignal;
 
         return {
@@ -165,6 +189,17 @@ export const appRouter = router({
           gainPercent,
           percentageChange: currentPrice?.percentageChange || 0,
           signal,
+          dailyDecision: signals.dailyDecision,
+          decisionScore: signals.decisionScore,
+          riskLevel: signals.riskLevel,
+          marketRegime: signals.marketRegime,
+          actionPlan: signals.actionPlan,
+          positionSizePct: signals.positionSizePct,
+          suggestedEntry: signals.suggestedEntry,
+          suggestedStop: signals.suggestedStop,
+          suggestedTarget: signals.suggestedTarget,
+          rewardRiskRatio: signals.rewardRiskRatio,
+          dataQualityLabel: signals.dataQualityLabel,
           status: getHoldingStatus(signal, lastPrice, holding.targetPrice, holding.stopLoss),
         };
       });
@@ -231,8 +266,11 @@ export const appRouter = router({
 
     getSignals: protectedProcedure.input(z.string()).query(async ({ input: symbol }) => {
       const { calculateAllSignals } = await import("./algorithms");
-      const { generateMockPriceHistory } = await import("./mockData");
-      return { symbol, ...calculateAllSignals(generateMockPriceHistory(60)) };
+      const { getTodaysPrices } = await import("./nepse");
+      const { generateStableMockPriceHistory, anchorPriceHistory } = await import("./mockData");
+      const todaysPrices = await getTodaysPrices();
+      const quote = todaysPrices.find((price: any) => String(price.symbol || "").toUpperCase() === String(symbol).toUpperCase());
+      return { symbol, ...calculateAllSignals(anchorPriceHistory(generateStableMockPriceHistory(symbol, 60), quote?.lastTradedPrice), { historySource: "stable-fallback" }) };
     }),
   }),
 });

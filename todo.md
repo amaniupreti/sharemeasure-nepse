@@ -133,3 +133,26 @@
 ## Phase 18: Confidence Detail Follow-up
 - [x] Render indicator-agreement text alongside each confidence score
 - [x] Re-verify the recommendation page and save a final checkpoint for the completed feature set
+
+
+## Phase 19: Practical Daily Decision Engine
+- [x] Add data-quality and market-regime context to the recommendation model
+- [x] Replace raw three-vote output with risk-adjusted scoring, trade-plan guidance, and no-trade safeguards
+- [x] Add portfolio-aware entry, hold, exit, stop-loss, and position-sizing guidance
+- [x] Update stock analysis, recommendations, portfolio, and algorithm documentation UI
+- [x] Add regression tests for regime, risk, data quality, and actionable outputs
+- [x] Run checks, verify the UI, and save a final checkpoint
+- [x] Fix the Stock Analysis route verification path so the daily decision page is reachable from navigation and verify it visually
+
+
+## Phase 20: Portfolio Trade-Plan Detail
+- [x] Expose suggested size and ATR entry/stop/target levels in the portfolio API
+- [x] Render the trade-plan levels and position-size guidance in each holding row
+- [x] Re-verify the portfolio UI and save the final checkpoint
+
+
+## Phase 21: Portfolio Quote-Availability Guard
+- [x] Prevent unavailable current quotes from displaying as a false 100% loss
+- [x] Show unavailable quote state in portfolio totals and holdings while preserving model guidance
+- [x] Re-run validation and save the final checkpoint
+- [ ] Save a new checkpoint after the Phase 20/21 portfolio trade-plan and quote-availability changes are fully verified

@@ -26,6 +26,7 @@ function Router() {
           <Switch>
             <Route path="/" component={Home} />
             <Route path="/analysis" component={StockAnalysis} />
+            <Route path="/stock-analysis" component={StockAnalysis} />
             <Route path="/recommendations" component={Recommendations} />
             <Route path="/portfolio" component={Portfolio} />
             <Route path="/market" component={MarketSummary} />
