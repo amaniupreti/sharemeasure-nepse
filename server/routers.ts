@@ -6,7 +6,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getHoldingStatus } from "./portfolioUtils";
 import { RECOMMENDATION_SNAPSHOT_KEY } from "@shared/recommendationSnapshot";
-import { createRecommendationSnapshotResolver } from "./recommendationSnapshotStore";
+import { createRecommendationSnapshotResolver, RecommendationRefreshRateLimitError } from "./recommendationSnapshotStore";
+import { calculateRecommendationConfidence } from "@shared/recommendationConfidence";
 
 const moneyInPaisa = z.number().int().positive().max(100_000_000_00);
 const nonNegativePaisa = z.number().int().min(0).max(100_000_000_00);
@@ -39,6 +40,7 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
     const recommendations = companies.map((company: any) => {
       const symbol = String(company.symbol || "").toUpperCase();
       const signals = calculateAllSignals(generateStableMockPriceHistory(symbol, 60));
+      const confidence = calculateRecommendationConfidence([signals.rsiSignal, signals.macdSignal, signals.bbSignal]);
       const price = prices.find((p: any) => String(p.symbol || "").toUpperCase() === symbol);
       return {
         ...company,
@@ -50,6 +52,10 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
         rsiSignal: signals.rsiSignal,
         macdSignal: signals.macdSignal,
         bbSignal: signals.bbSignal,
+        confidenceScore: confidence.score,
+        confidenceLabel: confidence.label,
+        signalAgreement: confidence.agreement,
+        alignedIndicators: confidence.alignedIndicators,
       };
     });
     const signalOrder: Record<string, number> = { "Strong Buy": 0, Buy: 1, Hold: 2, Sell: 3, "Strong Sell": 4 };
@@ -115,6 +121,20 @@ export const appRouter = router({
     }),
 
     getRecommendations: publicProcedure.query(async () => recommendationResolver.get()),
+    refreshRecommendations: publicProcedure.mutation(async () => {
+      try {
+        return await recommendationResolver.refresh();
+      } catch (error) {
+        if (error instanceof RecommendationRefreshRateLimitError) {
+          const retryMinutes = Math.max(1, Math.ceil(error.retryAfterMs / 60_000));
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: `Refresh is limited to once every 15 minutes. Try again in about ${retryMinutes} minute${retryMinutes === 1 ? "" : "s"}.`,
+          });
+        }
+        throw error;
+      }
+    }),
   }),
 
   portfolio: router({

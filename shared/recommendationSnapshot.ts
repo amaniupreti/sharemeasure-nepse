@@ -1,4 +1,4 @@
-export const RECOMMENDATION_SNAPSHOT_KEY = "all-30d";
+export const RECOMMENDATION_SNAPSHOT_KEY = "all-30d-confidence-v1";
 export const RECOMMENDATION_SNAPSHOT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const RECOMMENDATION_SNAPSHOT_WINDOW_LABEL = "30 days";
 
@@ -20,4 +20,17 @@ export function getRecommendationSnapshotFreshness(generatedAt: Date, now: Date 
   if (ageDays >= 21) return "old";
   if (ageDays >= 7) return "aging";
   return "fresh";
+}
+
+export function getRecommendationSnapshotDaysRemaining(expiresAt: Date, now: Date = new Date()): number {
+  const remainingMs = expiresAt.getTime() - now.getTime();
+  return Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+}
+
+export function getRecommendationSnapshotExpiryRisk(expiresAt: Date, now: Date = new Date()): "normal" | "attention" | "urgent" | "expired" {
+  const daysRemaining = getRecommendationSnapshotDaysRemaining(expiresAt, now);
+  if (daysRemaining <= 0) return "expired";
+  if (daysRemaining <= 3) return "urgent";
+  if (daysRemaining <= 7) return "attention";
+  return "normal";
 }

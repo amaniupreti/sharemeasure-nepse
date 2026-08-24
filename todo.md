@@ -119,3 +119,17 @@
 - [x] Add an API-level regression test proving a fresh persisted all-30d snapshot is reused after in-memory cache reset
 - [x] Verify restart-like durable snapshot reuse without regenerating the recommendation payload
 - [x] Re-run checks, verify logs/UI, and save the final 30-day checkpoint
+
+
+## Phase 17: Recommendation Controls and Confidence
+- [x] Add a manual refresh procedure that invalidates the durable snapshot and rebuilds it on demand
+- [x] Add refresh cooldown and clear error handling so repeated clicks cannot overload the data source
+- [x] Add transparent confidence scores based on agreement among RSI, MACD, and Bollinger Bands
+- [x] Display confidence and signal agreement in the recommendation list and summary cards
+- [x] Add monthly expiry alerts with age-aware warning states and actionable refresh guidance
+- [x] Add tests, verify the UI, and save a checkpoint
+
+
+## Phase 18: Confidence Detail Follow-up
+- [x] Render indicator-agreement text alongside each confidence score
+- [x] Re-verify the recommendation page and save a final checkpoint for the completed feature set

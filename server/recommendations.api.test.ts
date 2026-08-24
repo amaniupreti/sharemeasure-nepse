@@ -7,15 +7,12 @@ vi.mock("./db", () => ({
 }));
 
 vi.mock("./nepse", () => ({
-  getNepseCompanies: vi.fn(() => {
-    throw new Error("Recommendation rebuild should not run when a fresh durable snapshot exists");
-  }),
-  getTodaysPrices: vi.fn(() => {
-    throw new Error("Recommendation rebuild should not run when a fresh durable snapshot exists");
-  }),
+  getNepseCompanies: vi.fn(),
+  getTodaysPrices: vi.fn(),
 }));
 
 import { getRecommendationSnapshot, upsertRecommendationSnapshot } from "./db";
+import { getNepseCompanies, getTodaysPrices } from "./nepse";
 import { appRouter, recommendationResolver } from "./routers";
 
 function createPublicContext(): TrpcContext {
@@ -64,5 +61,41 @@ describe("analysis.getRecommendations durable monthly snapshot", () => {
     expect(afterRestart.nextRefreshAt).toBe(expiresAt.toISOString());
     expect(upsertRecommendationSnapshot).not.toHaveBeenCalled();
     expect(getRecommendationSnapshot).toHaveBeenCalledTimes(2);
+    expect(getNepseCompanies).not.toHaveBeenCalled();
+    expect(getTodaysPrices).not.toHaveBeenCalled();
+  });
+
+  it("refreshes through the API, persists confidence fields, and enforces cooldown", async () => {
+    let durableSnapshot: any;
+    vi.mocked(getRecommendationSnapshot).mockImplementation(async () => durableSnapshot);
+    vi.mocked(upsertRecommendationSnapshot).mockImplementation(async (snapshot: any) => {
+      durableSnapshot = { ...snapshot, id: 2, createdAt: snapshot.generatedAt, updatedAt: snapshot.generatedAt };
+    });
+    vi.mocked(getNepseCompanies).mockResolvedValue([
+      { symbol: "NABIL", companyName: "Nabil Bank Limited", securityId: 1 },
+    ]);
+    vi.mocked(getTodaysPrices).mockResolvedValue([
+      { symbol: "NABIL", lastTradedPrice: 165000, percentageChange: 1.25 },
+    ]);
+
+    const caller = appRouter.createCaller(createPublicContext());
+    const refreshed = await caller.analysis.refreshRecommendations();
+
+    expect(refreshed.cached).toBe(false);
+    expect(refreshed.recommendations[0]).toMatchObject({
+      symbol: "NABIL",
+      confidenceScore: expect.any(Number),
+      confidenceLabel: expect.any(String),
+      alignedIndicators: expect.any(Number),
+    });
+    expect(upsertRecommendationSnapshot).toHaveBeenCalledWith(expect.objectContaining({
+      cacheKey: "all-30d-confidence-v1",
+      dataSource: "stable-fallback",
+    }));
+
+    await expect(caller.analysis.refreshRecommendations()).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(getNepseCompanies).toHaveBeenCalledTimes(1);
   });
 });

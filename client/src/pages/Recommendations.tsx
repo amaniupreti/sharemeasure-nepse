@@ -1,20 +1,73 @@
 import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatSnapshotAge } from "@shared/timeUtils";
-import { getRecommendationSnapshotAgeDays, getRecommendationSnapshotFreshness } from "@shared/recommendationSnapshot";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TrendingUp, TrendingDown, AlertCircle } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Clock3,
+  Gauge,
+  Info,
+  RefreshCw,
+  ShieldCheck,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import { toast } from "sonner";
+import { formatSnapshotAge } from "@shared/timeUtils";
+import {
+  getRecommendationSnapshotAgeDays,
+  getRecommendationSnapshotDaysRemaining,
+  getRecommendationSnapshotExpiryRisk,
+  getRecommendationSnapshotFreshness,
+} from "@shared/recommendationSnapshot";
+
+type Signal = "Strong Buy" | "Buy" | "Hold" | "Sell" | "Strong Sell";
+
+type Recommendation = {
+  id?: number;
+  symbol: string;
+  companyName?: string;
+  currentPrice: number;
+  percentageChange: number;
+  rsi: number;
+  macd: number;
+  signal: Signal;
+  rsiSignal?: "BUY" | "SELL" | "HOLD";
+  macdSignal?: "BUY" | "SELL" | "HOLD";
+  bbSignal?: "BUY" | "SELL" | "HOLD";
+  confidenceScore?: number;
+  confidenceLabel?: "High" | "Moderate" | "Low";
+  signalAgreement?: string;
+  alignedIndicators?: number;
+};
 
 export default function Recommendations() {
-  const { data: recommendationPayload, isLoading } = trpc.analysis.getRecommendations.useQuery(undefined, {
-    staleTime: 24 * 60 * 60 * 1000,
+  const utils = trpc.useUtils();
+  const { data: recommendationPayload, isLoading, isError, error } = trpc.analysis.getRecommendations.useQuery(undefined, {
+    staleTime: 30 * 24 * 60 * 60 * 1000,
+    gcTime: 31 * 24 * 60 * 60 * 1000,
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: 1,
   });
-  const recommendations = recommendationPayload?.recommendations ?? [];
+  const refreshMutation = trpc.analysis.refreshRecommendations.useMutation({
+    onSuccess: (payload) => {
+      utils.analysis.getRecommendations.setData(undefined, payload);
+      toast.success("Recommendation snapshot refreshed", {
+        description: "The new signal set is now stable for 30 days.",
+      });
+    },
+    onError: (refreshError) => {
+      toast.error("Refresh was not completed", { description: refreshError.message });
+    },
+  });
+
+  const recommendations = (recommendationPayload?.recommendations ?? []) as Recommendation[];
   const generatedAt = recommendationPayload?.generatedAt;
   const nextRefreshAt = recommendationPayload?.nextRefreshAt;
   const dataSource = recommendationPayload?.dataSource;
@@ -22,16 +75,21 @@ export default function Recommendations() {
   const stabilityWindow = recommendationPayload?.stabilityWindow ?? "30 days";
   const snapshotFreshness = generatedAt ? getRecommendationSnapshotFreshness(new Date(generatedAt)) : "fresh";
   const snapshotAgeDays = generatedAt ? getRecommendationSnapshotAgeDays(new Date(generatedAt)) : 0;
+  const expiryRisk = nextRefreshAt ? getRecommendationSnapshotExpiryRisk(new Date(nextRefreshAt)) : "normal";
+  const daysRemaining = nextRefreshAt ? getRecommendationSnapshotDaysRemaining(new Date(nextRefreshAt)) : 0;
 
   const groupedBySignal = useMemo(() => {
-    if (!recommendations) return {};
-
-    return recommendations.reduce((acc: any, stock: any) => {
+    return recommendations.reduce<Record<string, Recommendation[]>>((acc, stock) => {
       const signal = stock.signal || "Hold";
       if (!acc[signal]) acc[signal] = [];
       acc[signal].push(stock);
       return acc;
     }, {});
+  }, [recommendations]);
+
+  const averageConfidence = useMemo(() => {
+    if (recommendations.length === 0) return 0;
+    return Math.round(recommendations.reduce((sum, stock) => sum + (stock.confidenceScore ?? 0), 0) / recommendations.length);
   }, [recommendations]);
 
   const getSignalColor = (signal: string) => {
@@ -52,42 +110,73 @@ export default function Recommendations() {
   };
 
   const getSignalIcon = (signal: string) => {
-    if (signal.includes("Buy")) return <TrendingUp className="w-4 h-4" />;
-    if (signal.includes("Sell")) return <TrendingDown className="w-4 h-4" />;
-    return null;
+    if (signal.includes("Buy")) return <TrendingUp className="h-4 w-4" />;
+    if (signal.includes("Sell")) return <TrendingDown className="h-4 w-4" />;
+    return <Info className="h-4 w-4" />;
   };
 
-  const signalOrder = ["Strong Buy", "Buy", "Hold", "Sell", "Strong Sell"];
+  const getExpiryMessage = () => {
+    if (expiryRisk === "urgent") return `Snapshot expires in ${daysRemaining} day${daysRemaining === 1 ? "" : "s"}. Refresh before relying on these signals.`;
+    if (expiryRisk === "attention") return `Snapshot expires in ${daysRemaining} days. Consider refreshing when market conditions change.`;
+    if (expiryRisk === "expired") return "Snapshot has expired. Refresh now to calculate a new recommendation set.";
+    if (snapshotFreshness === "old") return `This snapshot is ${Math.floor(snapshotAgeDays)} days old. Review current market data before acting.`;
+    if (snapshotFreshness === "aging") return `This snapshot is ${Math.floor(snapshotAgeDays)} days old. Signals are stable, but market conditions may have changed.`;
+    return "This snapshot is within its normal monthly stability window.";
+  };
+
+  const signalOrder: Signal[] = ["Strong Buy", "Buy", "Hold", "Sell", "Strong Sell"];
+  const expiryAlert = expiryRisk === "urgent" || expiryRisk === "expired" || snapshotFreshness === "old";
+  const attentionAlert = expiryRisk === "attention" || snapshotFreshness === "aging";
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-4xl font-bold text-foreground">Buy/Sell/Hold Recommendations</h1>
-        <p className="text-muted-foreground mt-2">All NEPSE stocks ranked by RSI, MACD, and Bollinger Bands consensus signals.</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
-          {generatedAt && (
-            <span className={`font-medium inline-flex items-center gap-1 ${snapshotFreshness === "old" ? "text-red-700" : snapshotFreshness === "aging" ? "text-amber-700" : "text-foreground"}`}>
-              <span className={`w-2 h-2 rounded-full ${snapshotFreshness === "old" ? "bg-red-500" : snapshotFreshness === "aging" ? "bg-amber-500" : "bg-emerald-500"}`}></span>
-              Snapshot age: {formatSnapshotAge(generatedAt)} · stable for {stabilityWindow}
-            </span>
-          )}
-          {generatedAt && <span>Created {new Date(generatedAt).toLocaleString()}</span>}
-          {nextRefreshAt && <span>Expires {new Date(nextRefreshAt).toLocaleString()}</span>}
-          {methodology && <span className="hidden md:inline">• {methodology}</span>}
-          {snapshotFreshness !== "fresh" && (
-            <span className={`basis-full rounded-md px-3 py-2 ${snapshotFreshness === "old" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>
-              {snapshotFreshness === "old"
-                ? `This snapshot is ${Math.floor(snapshotAgeDays)} days old. Review fresh market data before acting.`
-                : `This snapshot is ${Math.floor(snapshotAgeDays)} days old. Signals remain stable, but market conditions may have changed.`}
-            </span>
-          )}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-4xl font-bold tracking-tight text-foreground">Buy/Sell/Hold Recommendations</h1>
+            <Badge variant="secondary" className="gap-1"><ShieldCheck className="h-3.5 w-3.5" /> Stable snapshot</Badge>
+          </div>
+          <p className="mt-2 text-muted-foreground">All NEPSE stocks ranked by RSI, MACD, and Bollinger Bands consensus signals.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+            <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
+            {generatedAt && (
+              <span className={`inline-flex items-center gap-1 font-medium ${snapshotFreshness === "old" ? "text-red-700" : snapshotFreshness === "aging" ? "text-amber-700" : "text-foreground"}`}>
+                <span className={`h-2 w-2 rounded-full ${snapshotFreshness === "old" ? "bg-red-500" : snapshotFreshness === "aging" ? "bg-amber-500" : "bg-emerald-500"}`} />
+                Snapshot age: {formatSnapshotAge(generatedAt)} · stable for {stabilityWindow}
+              </span>
+            )}
+            {generatedAt && <span>Created {new Date(generatedAt).toLocaleString()}</span>}
+            {nextRefreshAt && <span>Expires {new Date(nextRefreshAt).toLocaleString()}</span>}
+          </div>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="shrink-0 gap-2"
+          onClick={() => refreshMutation.mutate()}
+          disabled={refreshMutation.isPending}
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
+          {refreshMutation.isPending ? "Refreshing…" : "Refresh snapshot"}
+        </Button>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" /> {daysRemaining > 0 ? `${daysRemaining} days until next automatic refresh` : "Refresh required"}</span>
+        {methodology && <span className="hidden md:inline">• {methodology}</span>}
+      </div>
+
+      {(expiryAlert || attentionAlert) && (
+        <div className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${expiryAlert ? "border-red-200 bg-red-50 text-red-800" : "border-amber-200 bg-amber-50 text-amber-800"}`} role="alert">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">{expiryRisk === "expired" ? "Recommendation snapshot expired" : expiryRisk === "urgent" ? "Monthly snapshot needs attention" : "Aging market snapshot"}</p>
+            <p className="mt-0.5 opacity-90">{getExpiryMessage()} Use <strong>Refresh snapshot</strong> to intentionally start a new 30-day window.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         {signalOrder.map((signal) => {
           const count = groupedBySignal[signal]?.length || 0;
           const colors = getSignalColor(signal);
@@ -96,31 +185,50 @@ export default function Recommendations() {
               <CardContent className="pt-6">
                 <div className="text-center">
                   <p className={`text-3xl font-bold ${colors.text}`}>{count}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{signal}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{signal}</p>
                 </div>
               </CardContent>
             </Card>
           );
         })}
+        <Card className="border-2 border-blue-200 bg-blue-50/40">
+          <CardContent className="pt-6">
+            <div className="text-center">
+              <p className="text-3xl font-bold text-blue-700">{averageConfidence}%</p>
+              <p className="mt-1 text-xs text-muted-foreground">Avg. confidence</p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Recommendations by Signal */}
+      <div className="rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 text-sm text-blue-900">
+        <div className="flex items-start gap-3">
+          <Gauge className="mt-0.5 h-4 w-4 shrink-0" />
+          <div><span className="font-semibold">Confidence is indicator agreement.</span> Each score shows how many of RSI, MACD, and Bollinger Bands point in the same direction; it is not a probability of profit.</div>
+        </div>
+      </div>
+
+      {isError && (
+        <Card className="border-red-200 bg-red-50">
+          <CardContent className="flex items-start gap-3 py-5 text-red-800">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div><p className="font-semibold">Recommendations could not be loaded</p><p className="text-sm opacity-90">{error?.message || "Try again shortly."}</p></div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="space-y-6">
         {signalOrder.map((signal) => {
           const stocks = groupedBySignal[signal] || [];
           if (stocks.length === 0) return null;
-
           const colors = getSignalColor(signal);
-
           return (
             <Card key={signal} className={`border-2 ${colors.border}`}>
-              <CardHeader className={`${colors.bg}`}>
+              <CardHeader className={colors.bg}>
                 <div className="flex items-center gap-2">
                   {getSignalIcon(signal)}
                   <CardTitle className={colors.text}>{signal}</CardTitle>
-                  <Badge variant="secondary" className="ml-auto">
-                    {stocks.length} stocks
-                  </Badge>
+                  <Badge variant="secondary" className="ml-auto">{stocks.length} stocks</Badge>
                 </div>
                 <CardDescription>
                   {signal === "Strong Buy" && "Highest confidence buy signal - all indicators align bullish"}
@@ -141,26 +249,24 @@ export default function Recommendations() {
                         <TableHead className="text-right">Change</TableHead>
                         <TableHead className="text-right">RSI</TableHead>
                         <TableHead className="text-right">MACD</TableHead>
+                        <TableHead className="text-right">Confidence</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {stocks.map((stock: any) => (
-                        <TableRow key={stock.id} className="hover:bg-muted/50">
+                      {stocks.map((stock) => (
+                        <TableRow key={stock.id ?? stock.symbol} className="hover:bg-muted/50">
                           <TableCell className="font-semibold text-foreground">{stock.symbol}</TableCell>
-                          <TableCell className="text-sm text-muted-foreground max-w-xs truncate">
-                            {stock.companyName}
-                          </TableCell>
-                          <TableCell className="text-right font-medium">
-                            Rs. {(stock.currentPrice / 100).toFixed(2)}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <span className={stock.percentageChange >= 0 ? "text-green-600" : "text-red-600"}>
-                              {stock.percentageChange >= 0 ? "+" : ""}
-                              {stock.percentageChange.toFixed(2)}%
-                            </span>
-                          </TableCell>
+                          <TableCell className="max-w-xs truncate text-sm text-muted-foreground">{stock.companyName || "—"}</TableCell>
+                          <TableCell className="text-right font-medium">Rs. {(stock.currentPrice / 100).toFixed(2)}</TableCell>
+                          <TableCell className="text-right"><span className={stock.percentageChange >= 0 ? "text-green-600" : "text-red-600"}>{stock.percentageChange >= 0 ? "+" : ""}{stock.percentageChange.toFixed(2)}%</span></TableCell>
                           <TableCell className="text-right text-sm">{stock.rsi.toFixed(1)}</TableCell>
                           <TableCell className="text-right text-sm">{stock.macd.toFixed(4)}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex min-w-24 flex-col items-end gap-1">
+                              <span className={`font-semibold ${stock.confidenceLabel === "High" ? "text-blue-700" : stock.confidenceLabel === "Moderate" ? "text-amber-700" : "text-muted-foreground"}`}>{stock.confidenceScore ?? 0}%</span>
+                              <span className="text-[11px] text-muted-foreground">{stock.signalAgreement || `${stock.alignedIndicators ?? 0}/3 indicators align`}</span>
+                            </div>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -172,25 +278,13 @@ export default function Recommendations() {
         })}
       </div>
 
-      {/* Loading State */}
       {isLoading && (
-        <div className="space-y-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-40 w-full" />
-          ))}
-        </div>
+        <div className="space-y-4">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-40 w-full" />)}</div>
       )}
 
-      {/* Empty State */}
-      {!isLoading && recommendations.length === 0 && (
+      {!isLoading && !isError && recommendations.length === 0 && (
         <Card className="border-border shadow-sm">
-          <CardContent className="py-12">
-            <div className="text-center">
-              <AlertCircle className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" />
-              <p className="text-lg font-semibold text-foreground mb-2">No Recommendations Available</p>
-              <p className="text-muted-foreground">Unable to fetch stock recommendations at this time</p>
-            </div>
-          </CardContent>
+          <CardContent className="py-12"><div className="text-center"><AlertCircle className="mx-auto mb-4 h-12 w-12 text-muted-foreground opacity-50" /><p className="mb-2 text-lg font-semibold text-foreground">No Recommendations Available</p><p className="text-muted-foreground">Unable to fetch stock recommendations at this time</p></div></CardContent>
         </Card>
       )}
     </div>
