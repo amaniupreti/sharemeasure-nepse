@@ -54,6 +54,12 @@ type Recommendation = {
   volatilityPercent?: number;
   positionSizePct?: number;
   actionPlan?: string;
+  validationSamples?: number;
+  historicalHitRate?: number | null;
+  contradictionPenalty?: number;
+  reliabilityScore?: number;
+  reliabilityLabel?: "Validated" | "Usable" | "Watch" | "Not validated";
+  reliabilityNote?: string;
 };
 
 export default function Recommendations() {
@@ -115,6 +121,13 @@ export default function Recommendations() {
     if (recommendations.length === 0) return 0;
     return Math.round(recommendations.reduce((sum, stock) => sum + (stock.dataQualityScore ?? 0), 0) / recommendations.length);
   }, [recommendations]);
+
+  const averageReliability = useMemo(() => {
+    if (recommendations.length === 0) return 0;
+    return Math.round(recommendations.reduce((sum, stock) => sum + (stock.reliabilityScore ?? 0), 0) / recommendations.length);
+  }, [recommendations]);
+
+  const validatedCount = useMemo(() => recommendations.filter((stock) => stock.reliabilityLabel === "Validated").length, [recommendations]);
 
   const getSignalColor = (signal: string) => {
     switch (signal) {
@@ -218,8 +231,8 @@ export default function Recommendations() {
         <Card className="border-2 border-blue-200 bg-blue-50/40">
           <CardContent className="pt-6">
             <div className="text-center">
-              <p className="text-3xl font-bold text-blue-700">{averageConfidence}%</p>
-              <p className="mt-1 text-xs text-muted-foreground">Avg. confidence</p>
+              <p className="text-3xl font-bold text-blue-700">{averageReliability}%</p>
+              <p className="mt-1 text-xs text-muted-foreground">Avg. reliability</p>
             </div>
           </CardContent>
         </Card>
@@ -228,7 +241,7 @@ export default function Recommendations() {
       <div className="rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 text-sm text-blue-900">
         <div className="flex items-start gap-3">
           <Gauge className="mt-0.5 h-4 w-4 shrink-0" />
-          <div><span className="font-semibold">Confidence is indicator agreement; the daily decision is risk-adjusted.</span> The engine confirms trend, checks ATR volatility and recent liquidity, gates weak data, and returns WAIT instead of forcing a trade. Scores are not probabilities of profit.</div>
+          <div><span className="font-semibold">Indicator agreement is not reliability.</span> Reliability combines walk-forward evidence, data quality, trend, liquidity, volatility, and conflict penalties. The engine returns WAIT when evidence is insufficient; scores are not probabilities of profit.</div>
         </div>
       </div>
 
@@ -241,7 +254,7 @@ export default function Recommendations() {
           <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Action mix</p><p className="mt-1 font-semibold text-foreground">{dailyDecisionCounts.BUY || 0} buy · {dailyDecisionCounts.ACCUMULATE || 0} add</p><p className="text-xs text-muted-foreground">{dailyDecisionCounts.HOLD || 0} hold · {(dailyDecisionCounts.REDUCE || 0) + (dailyDecisionCounts.SELL || 0)} reduce/sell</p></div>
           <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Data quality</p><p className="mt-1 font-semibold text-foreground">{averageDataQuality}% average</p><p className="text-xs text-muted-foreground">WAIT when history is insufficient</p></div>
           <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Risk control</p><p className="mt-1 font-semibold text-foreground">ATR-based stop</p><p className="text-xs text-muted-foreground">1.5× ATR stop · 3× ATR target</p></div>
-          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Exposure rule</p><p className="mt-1 font-semibold text-foreground">Small tranches</p><p className="text-xs text-muted-foreground">Risk adjusts suggested size</p></div>
+          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Evidence</p><p className="mt-1 font-semibold text-foreground">{validatedCount} validated</p><p className="text-xs text-muted-foreground">Walk-forward hit rate, not profit probability</p></div>
         </CardContent>
       </Card>
 
@@ -307,8 +320,9 @@ export default function Recommendations() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex min-w-24 flex-col items-end gap-1">
-                              <span className={`font-semibold ${stock.confidenceLabel === "High" ? "text-blue-700" : stock.confidenceLabel === "Moderate" ? "text-amber-700" : "text-muted-foreground"}`}>{stock.confidenceScore ?? 0}%</span>
-                              <span className="text-[11px] text-muted-foreground">{stock.signalAgreement || `${stock.alignedIndicators ?? 0}/3 indicators align`}</span>
+                              <span className={`font-semibold ${stock.reliabilityLabel === "Validated" ? "text-blue-700" : stock.reliabilityLabel === "Usable" ? "text-emerald-700" : "text-amber-700"}`}>{stock.reliabilityScore ?? 0}% {stock.reliabilityLabel || "Watch"}</span>
+                              <span className="text-[11px] text-muted-foreground">{stock.historicalHitRate !== null && stock.historicalHitRate !== undefined ? `${stock.historicalHitRate}% hit rate · ${stock.validationSamples ?? 0} samples` : "Not enough validation samples"}</span>
+                              <span className="text-[11px] text-muted-foreground">Agreement: {stock.signalAgreement || `${stock.alignedIndicators ?? 0}/3 indicators align`}</span>
                             </div>
                           </TableCell>
                         </TableRow>

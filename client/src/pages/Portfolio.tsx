@@ -52,6 +52,12 @@ type Holding = {
   suggestedTarget: number | null;
   rewardRiskRatio: number | null;
   dataQualityLabel: "Good" | "Watch" | "Insufficient";
+  validationSamples: number;
+  historicalHitRate: number | null;
+  contradictionPenalty: number;
+  reliabilityScore: number;
+  reliabilityLabel: "Validated" | "Usable" | "Watch" | "Not validated";
+  reliabilityNote: string;
   status: string;
 };
 
@@ -315,7 +321,7 @@ export default function Portfolio() {
                     <TableCell><p>{holding.quantity.toLocaleString()} shares</p><p className="mt-1 text-xs text-muted-foreground">Avg. {formatMoney(holding.buyPrice)}</p><p className="text-xs text-muted-foreground">Fees {formatMoney(holding.fees || 0)}</p></TableCell>
                     <TableCell><p className="text-sm">Now {holding.currentPrice > 0 ? formatMoney(holding.currentPrice) : "Unavailable"}</p><p className="mt-1 text-xs text-emerald-700">Target {holding.targetPrice ? formatMoney(holding.targetPrice) : "Not set"}</p><p className="text-xs text-rose-700">Stop {holding.stopLoss ? formatMoney(holding.stopLoss) : "Not set"}</p><div className="mt-2 border-t border-border/60 pt-2 text-xs text-primary"><p>Model entry {holding.suggestedEntry ? formatMoney(holding.suggestedEntry) : "—"}</p><p>Model stop {holding.suggestedStop ? formatMoney(holding.suggestedStop) : "—"}</p><p>Model target {holding.suggestedTarget ? formatMoney(holding.suggestedTarget) : "—"}</p><p>Max size {holding.positionSizePct}%</p></div></TableCell>
                     <TableCell>{holding.currentPrice > 0 ? <><p className="text-sm">{formatMoney(holding.currentValue)}</p><p className={`mt-1 text-sm font-medium ${holding.gain >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{holding.gain >= 0 ? "+" : ""}{formatMoney(holding.gain)} ({holding.gainPercent >= 0 ? "+" : ""}{holding.gainPercent.toFixed(2)}%)</p></> : <><p className="text-sm text-muted-foreground">Quote unavailable</p><p className="mt-1 text-xs text-muted-foreground">P/L not calculated</p></>}</TableCell>
-                    <TableCell><Badge className={decisionClass(holding.dailyDecision)} variant="outline">{holding.dailyDecision}</Badge><p className="mt-2 text-xs font-medium text-foreground">{holding.status}</p><p className="mt-1 text-xs text-muted-foreground">{holding.riskLevel} risk · {holding.marketRegime}</p><p className="mt-1 max-w-[250px] text-xs text-muted-foreground" title={holding.actionPlan}>{holding.actionPlan}</p><p className="mt-1 text-[11px] text-muted-foreground">Technical: {holding.signal} · Data: {holding.dataQualityLabel}</p>{holding.notes && <p className="mt-1 max-w-[220px] truncate text-xs text-muted-foreground" title={holding.notes}>{holding.notes}</p>}</TableCell>
+                    <TableCell><Badge className={decisionClass(holding.dailyDecision)} variant="outline">{holding.dailyDecision}</Badge><p className="mt-2 text-xs font-medium text-foreground">{holding.status}</p><p className="mt-1 text-xs text-muted-foreground">{holding.riskLevel} risk · {holding.marketRegime}</p><p className="mt-1 max-w-[250px] text-xs text-muted-foreground" title={holding.actionPlan}>{holding.actionPlan}</p><p className="mt-1 text-[11px] text-muted-foreground">Reliability: {holding.reliabilityScore}% {holding.reliabilityLabel} · {holding.historicalHitRate !== null ? `${holding.historicalHitRate}% hit rate` : "not validated"}</p><p className="mt-1 text-[11px] text-muted-foreground">Technical: {holding.signal} · Data: {holding.dataQualityLabel}{holding.contradictionPenalty > 0 ? ` · Conflict -${holding.contradictionPenalty}` : ""}</p>{holding.notes && <p className="mt-1 max-w-[220px] truncate text-xs text-muted-foreground" title={holding.notes}>{holding.notes}</p>}</TableCell>
                     <TableCell><div className="flex justify-end gap-1"><Button variant="ghost" size="sm" onClick={() => openEditDialog(holding)} aria-label={`Edit ${holding.symbol}`}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="sm" onClick={() => deleteMutation.mutate(holding.id)} disabled={deleteMutation.isPending} aria-label={`Remove ${holding.symbol}`}><Trash2 className="h-4 w-4 text-rose-600" /></Button></div></TableCell>
                   </TableRow>;
                 })}</TableBody>

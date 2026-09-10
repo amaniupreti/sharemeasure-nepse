@@ -188,7 +188,7 @@ describe("Technical Analysis Algorithms", () => {
       expect(result.suggestedEntry).toBeNull();
     });
 
-    it("confirms a rising trend and creates a bounded ATR trade plan", () => {
+    it("does not confuse a rising trend with validated accuracy", () => {
       const result = calculatePracticalDecision(makeHistory(60), {
         rsiValue: 55,
         rsiSignal: "HOLD",
@@ -198,15 +198,17 @@ describe("Technical Analysis Algorithms", () => {
 
       expect(result.marketRegime).toBe("Bullish trend");
       expect(result.trendSignal).toBe("BUY");
-      expect(result.dailyDecision).toBe("BUY");
-      expect(result.riskLevel).toBe("Low");
+      expect(result.dailyDecision).toBe("WAIT");
+      expect(result.riskLevel).toBe("Avoid");
+      expect(result.reliabilityLabel).toBe("Watch");
+      expect(result.historicalHitRate).toBe(0);
       expect(result.dataQualityScore).toBe(100);
       expect(result.volumeRatio).toBeGreaterThan(1);
-      expect(result.suggestedEntry).toBeGreaterThan(0);
-      expect(result.suggestedStop).toBeLessThan(result.suggestedEntry!);
-      expect(result.suggestedTarget).toBeGreaterThan(result.suggestedEntry!);
-      expect(result.rewardRiskRatio).toBe(2);
-      expect(result.positionSizePct).toBeGreaterThan(0);
+      expect(result.suggestedEntry).toBeNull();
+      expect(result.suggestedStop).toBeNull();
+      expect(result.suggestedTarget).toBeNull();
+      expect(result.rewardRiskRatio).toBeNull();
+      expect(result.positionSizePct).toBe(0);
 
       const fallbackResult = calculatePracticalDecision(makeHistory(60), {
         rsiValue: 55,
@@ -217,6 +219,22 @@ describe("Technical Analysis Algorithms", () => {
       expect(fallbackResult.dataQualityScore).toBe(70);
       expect(fallbackResult.dataQualityLabel).toBe("Watch");
       expect(fallbackResult.decisionScore).toBeLessThan(result.decisionScore);
+      expect(fallbackResult.reliabilityScore).toBeLessThan(60);
+      expect(fallbackResult.dailyDecision).toBe("WAIT");
+    });
+
+    it("penalizes contradictory indicators and returns no-trade guidance", () => {
+      const result = calculatePracticalDecision(makeHistory(60), {
+        rsiValue: 25,
+        rsiSignal: "BUY",
+        macdSignal: "SELL",
+        bbSignal: "HOLD",
+      });
+
+      expect(result.contradictionPenalty).toBe(18);
+      expect(result.dailyDecision).toBe("WAIT");
+      expect(result.positionSizePct).toBe(0);
+      expect(result.reasons.some((reason) => reason.includes("Conflict penalty"))).toBe(true);
     });
   });
 });

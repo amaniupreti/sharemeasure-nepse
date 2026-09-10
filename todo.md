@@ -156,3 +156,17 @@
 - [x] Show unavailable quote state in portfolio totals and holdings while preserving model guidance
 - [x] Re-run validation and save the final checkpoint
 - [x] Save a new checkpoint after the Phase 20/21 portfolio trade-plan and quote-availability changes are fully verified
+
+
+## Phase 23: Verified Live NEPSE Data
+- [ ] Package and verify the live NEPSE data adapter in production so fallback history is not the default
+
+
+## Phase 22: Trust and Accuracy Upgrade
+- [x] Add walk-forward validation and historical signal outcome metrics without using future data
+- [x] Add regime, breadth, liquidity, volatility, and data-quality gates to suppress weak signals
+- [x] Add calibrated reliability labels separate from indicator confidence and expose reasons for every decision
+- [x] Add portfolio-aware risk constraints and a no-trade state when evidence is insufficient
+- [x] Update recommendations, portfolio, Stock Analysis, and About UI with reliability disclosures
+- [x] Add regression tests and deterministic validation fixtures
+- [x] Verify the UI, review logs, and run the production build

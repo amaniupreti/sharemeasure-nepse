@@ -59,6 +59,12 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
         volatilityPercent: signals.volatilityPercent,
         positionSizePct: signals.positionSizePct,
         actionPlan: signals.actionPlan,
+        validationSamples: signals.validationSamples,
+        historicalHitRate: signals.historicalHitRate,
+        contradictionPenalty: signals.contradictionPenalty,
+        reliabilityScore: signals.reliabilityScore,
+        reliabilityLabel: signals.reliabilityLabel,
+        reliabilityNote: signals.reliabilityNote,
         rsi: signals.rsiValue,
         macd: signals.macdValue,
         rsiSignal: signals.rsiSignal,
@@ -76,7 +82,7 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
     return {
       recommendations,
       dataSource: "stable-fallback" as const,
-      methodology: "Risk-aware daily framework: RSI 14, MACD 12/26/9, Bollinger Bands 20/2, EMA trend confirmation, ATR volatility, volume, and data-quality gates",
+      methodology: "Validated risk-aware framework: RSI 14, MACD 12/26/9, Bollinger Bands 20/2, EMA trend confirmation, ATR volatility, liquidity, walk-forward hit rate, contradiction penalties, and data-quality gates; WAIT is returned when evidence is insufficient.",
     };
   },
   onPersistError: (error) => {
@@ -139,7 +145,7 @@ export const appRouter = router({
         signals,
         priceData: priceData.slice(-20),
         dataSource: "stable-fallback" as const,
-        methodology: "Risk-aware daily framework with technical confirmation, ATR risk controls, liquidity checks, and a no-trade data-quality gate",
+        methodology: "Validated risk-aware framework with technical confirmation, ATR risk controls, liquidity checks, walk-forward evidence, contradiction penalties, and a conservative no-trade gate",
       };
     }),
 
@@ -200,6 +206,12 @@ export const appRouter = router({
           suggestedTarget: signals.suggestedTarget,
           rewardRiskRatio: signals.rewardRiskRatio,
           dataQualityLabel: signals.dataQualityLabel,
+          validationSamples: signals.validationSamples,
+          historicalHitRate: signals.historicalHitRate,
+          contradictionPenalty: signals.contradictionPenalty,
+          reliabilityScore: signals.reliabilityScore,
+          reliabilityLabel: signals.reliabilityLabel,
+          reliabilityNote: signals.reliabilityNote,
           status: getHoldingStatus(signal, lastPrice, holding.targetPrice, holding.stopLoss),
         };
       });

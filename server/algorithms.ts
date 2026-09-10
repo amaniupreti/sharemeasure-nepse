@@ -14,6 +14,7 @@ export interface PriceData {
 
 export type SignalCalculationOptions = {
   historySource?: "live" | "stable-fallback";
+  includeValidation?: boolean;
 };
 
 export interface SignalResult {
@@ -46,6 +47,12 @@ export interface SignalResult {
   rewardRiskRatio: number | null;
   actionPlan: string;
   reasons: string[];
+  validationSamples: number;
+  historicalHitRate: number | null;
+  contradictionPenalty: number;
+  reliabilityScore: number;
+  reliabilityLabel: "Validated" | "Usable" | "Watch" | "Not validated";
+  reliabilityNote: string;
 }
 
 /**
@@ -312,7 +319,7 @@ export function calculatePracticalDecision(
   priceData: PriceData[],
   indicators: Pick<SignalResult, "rsiValue" | "rsiSignal" | "macdSignal" | "bbSignal">,
   options: SignalCalculationOptions = {},
-): Pick<SignalResult, "trendSignal" | "trendStrength" | "marketRegime" | "volatilityPercent" | "averageTrueRange" | "volumeRatio" | "dataQualityScore" | "dataQualityLabel" | "decisionScore" | "dailyDecision" | "riskLevel" | "positionSizePct" | "suggestedEntry" | "suggestedStop" | "suggestedTarget" | "rewardRiskRatio" | "actionPlan" | "reasons"> {
+): Pick<SignalResult, "trendSignal" | "trendStrength" | "marketRegime" | "volatilityPercent" | "averageTrueRange" | "volumeRatio" | "dataQualityScore" | "dataQualityLabel" | "decisionScore" | "dailyDecision" | "riskLevel" | "positionSizePct" | "suggestedEntry" | "suggestedStop" | "suggestedTarget" | "rewardRiskRatio" | "actionPlan" | "reasons" | "validationSamples" | "historicalHitRate" | "contradictionPenalty" | "reliabilityScore" | "reliabilityLabel" | "reliabilityNote"> {
   const valid = priceData.filter((point) =>
     point.date instanceof Date && Number.isFinite(point.date.getTime()) &&
     Number.isFinite(point.close) && point.close > 0 &&
@@ -349,6 +356,12 @@ export function calculatePracticalDecision(
       rewardRiskRatio: null,
       actionPlan: "Wait for at least 30 valid daily candles before acting on a technical signal.",
       reasons: ["History is too short for a dependable daily decision."],
+      validationSamples: 0,
+      historicalHitRate: null,
+      contradictionPenalty: 0,
+      reliabilityScore: 0,
+      reliabilityLabel: "Not validated",
+      reliabilityNote: "No reliable history is available for walk-forward validation.",
     };
   }
 
@@ -384,17 +397,49 @@ export function calculatePracticalDecision(
   const fiveDayChange = closes.length >= 6 ? ((currentPrice - closes.at(-6)!) / closes.at(-6)!) * 100 : 0;
 
   const directionValue = (signal: "BUY" | "SELL" | "HOLD") => signal === "BUY" ? 1 : signal === "SELL" ? -1 : 0;
+  const buyCount = [indicators.rsiSignal, indicators.macdSignal, indicators.bbSignal].filter((signal) => signal === "BUY").length;
+  const sellCount = [indicators.rsiSignal, indicators.macdSignal, indicators.bbSignal].filter((signal) => signal === "SELL").length;
+  const contradictionPenalty = buyCount > 0 && sellCount > 0 ? 18 : buyCount + sellCount === 1 ? 6 : 0;
+
+  // Walk-forward validation: each signal is calculated only from candles available
+  // before the forecast window, then scored against the next five closes.
+  let validationWins = 0;
+  let validationSamples = 0;
+  if (options.includeValidation !== false) {
+    const horizon = 5;
+    for (let index = 35; index + horizon < closes.length; index += 1) {
+      const training = closes.slice(0, index);
+      const validationRsi = calculateRSI(training, 14);
+      const validationMacd = calculateMACD(training);
+      const validationBb = calculateBollingerBands(training, 20);
+      const validationConsensus = calculateConsensusSignal(validationRsi.signal, validationMacd.signal, validationBb.signal);
+      const predictedDirection = validationConsensus.includes("Buy") ? 1 : validationConsensus.includes("Sell") ? -1 : 0;
+      if (predictedDirection === 0) continue;
+      const forwardReturn = (closes[index + horizon] - closes[index - 1]) / closes[index - 1];
+      validationSamples += 1;
+      if ((predictedDirection > 0 && forwardReturn > 0) || (predictedDirection < 0 && forwardReturn < 0)) validationWins += 1;
+    }
+  }
+  const historicalHitRate = validationSamples >= 5 ? Math.round((validationWins / validationSamples) * 100) : null;
+  const validationComponent = historicalHitRate === null ? 35 : historicalHitRate;
   const rawScore =
     directionValue(indicators.rsiSignal) * 18 +
     directionValue(indicators.macdSignal) * 18 +
     directionValue(indicators.bbSignal) * 12 +
     directionValue(trendSignal) * 24 +
     (fiveDayChange >= 2 ? 10 : fiveDayChange <= -2 ? -10 : 0) +
-    (volumeRatio >= 1.2 ? directionValue(trendSignal) * 8 : volumeRatio < 0.6 ? -directionValue(trendSignal) * 4 : 0);
+    (volumeRatio >= 1.2 ? directionValue(trendSignal) * 8 : volumeRatio < 0.6 ? -directionValue(trendSignal) * 4 : 0) -
+    (buyCount > sellCount ? contradictionPenalty : sellCount > buyCount ? -contradictionPenalty : 0);
   const decisionScore = Math.max(-100, Math.min(100, Math.round(rawScore * (dataQualityScore / 100))));
+  const agreementScore = Math.round((Math.max(buyCount, sellCount) / 3) * 100);
+  const fallbackCap = options.historySource === "stable-fallback" ? 49 : 100;
+  const reliabilityScore = Math.min(fallbackCap, Math.max(0, Math.round(dataQualityScore * 0.45 + validationComponent * 0.35 + agreementScore * 0.2 - contradictionPenalty)));
+  const reliabilityLabel: "Validated" | "Usable" | "Watch" | "Not validated" = reliabilityScore >= 75 && historicalHitRate !== null ? "Validated" : reliabilityScore >= 60 ? "Usable" : reliabilityScore >= 40 ? "Watch" : "Not validated";
+  const reliabilityNote = historicalHitRate === null ? "Not enough independent walk-forward outcomes; treat this as a watch signal." : `${validationSamples} walk-forward samples produced a ${historicalHitRate}% directional hit rate; this is historical evidence, not a forecast guarantee.`;
+  const reliableEnough = reliabilityScore >= 60 && historicalHitRate !== null && dataQualityScore >= 60 && contradictionPenalty < 18 && marketRegime !== "Range-bound";
 
-  const riskLevel: "Low" | "Moderate" | "High" | "Avoid" = dataQualityScore < 60 ? "Avoid" : volatilityPercent >= 5 || volumeRatio < 0.45 ? "High" : volatilityPercent >= 3.5 || volumeRatio < 0.7 ? "Moderate" : "Low";
-  const dailyDecision: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | "WAIT" = dataQualityScore < 60 ? "WAIT" : decisionScore >= 60 ? "BUY" : decisionScore >= 35 ? "ACCUMULATE" : decisionScore <= -60 ? "SELL" : decisionScore <= -35 ? "REDUCE" : "HOLD";
+  const riskLevel: "Low" | "Moderate" | "High" | "Avoid" = !reliableEnough ? "Avoid" : volatilityPercent >= 5 || volumeRatio < 0.45 ? "High" : volatilityPercent >= 3.5 || volumeRatio < 0.7 ? "Moderate" : "Low";
+  const dailyDecision: "BUY" | "ACCUMULATE" | "HOLD" | "REDUCE" | "SELL" | "WAIT" = !reliableEnough ? "WAIT" : decisionScore >= 60 ? "BUY" : decisionScore >= 35 ? "ACCUMULATE" : decisionScore <= -60 ? "SELL" : decisionScore <= -35 ? "REDUCE" : "HOLD";
   const isBuyPlan = dailyDecision === "BUY" || dailyDecision === "ACCUMULATE";
   const isSellPlan = dailyDecision === "SELL" || dailyDecision === "REDUCE";
   const stopDistance = averageTrueRange * 1.5;
@@ -410,7 +455,8 @@ export function calculatePracticalDecision(
     `Trend: ${marketRegime.toLowerCase()} (${trendStrength}% strength).`,
     `Technical vote: RSI ${indicators.rsiSignal}, MACD ${indicators.macdSignal}, Bollinger Bands ${indicators.bbSignal}.`,
     `Risk: ${volatilityPercent.toFixed(2)}% ATR volatility with ${volumeRatio.toFixed(2)}x recent volume versus its 20-day average.`,
-    `Data quality: ${dataQualityScore}% (${dataQualityLabel.toLowerCase()}).`,
+    `Reliability: ${reliabilityLabel.toLowerCase()} at ${reliabilityScore}% with ${validationSamples} walk-forward samples.`,
+    ...(contradictionPenalty > 0 ? [`Conflict penalty: ${contradictionPenalty} points because indicators do not fully agree.`] : []),
   ];
 
   return {
@@ -430,8 +476,14 @@ export function calculatePracticalDecision(
     suggestedStop,
     suggestedTarget,
     rewardRiskRatio,
-    actionPlan,
+    actionPlan: reliableEnough ? actionPlan : "No new position: evidence is not reliable enough. Wait for stronger agreement, better data, and a confirmed trend.",
     reasons,
+    validationSamples,
+    historicalHitRate,
+    contradictionPenalty,
+    reliabilityScore,
+    reliabilityLabel,
+    reliabilityNote,
   };
 }
 
@@ -470,6 +522,12 @@ export function calculateAllSignals(priceData: PriceData[], options: SignalCalcu
       rewardRiskRatio: null,
       actionPlan: "Wait for enough valid price and volume history before making a decision.",
       reasons: ["Insufficient price history for a reliable daily decision."],
+      validationSamples: 0,
+      historicalHitRate: null,
+      contradictionPenalty: 0,
+      reliabilityScore: 0,
+      reliabilityLabel: "Not validated",
+      reliabilityNote: "No reliable history is available for walk-forward validation.",
     };
   }
 

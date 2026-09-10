@@ -87,9 +87,12 @@ describe("analysis.getRecommendations durable monthly snapshot", () => {
       confidenceScore: expect.any(Number),
       confidenceLabel: expect.any(String),
       alignedIndicators: expect.any(Number),
+      reliabilityScore: expect.any(Number),
+      reliabilityLabel: expect.any(String),
+      validationSamples: expect.any(Number),
     });
     expect(upsertRecommendationSnapshot).toHaveBeenCalledWith(expect.objectContaining({
-      cacheKey: "all-30d-daily-v2",
+      cacheKey: "all-30d-reliability-v3",
       dataSource: "stable-fallback",
     }));
 

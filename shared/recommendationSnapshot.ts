@@ -1,4 +1,4 @@
-export const RECOMMENDATION_SNAPSHOT_KEY = "all-30d-daily-v2";
+export const RECOMMENDATION_SNAPSHOT_KEY = "all-30d-reliability-v3";
 export const RECOMMENDATION_SNAPSHOT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const RECOMMENDATION_SNAPSHOT_WINDOW_LABEL = "30 days";
 

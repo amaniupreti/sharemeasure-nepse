@@ -201,11 +201,13 @@ export default function StockAnalysis() {
                       </div>
                     </div>
                     <p className="text-sm leading-6 text-muted-foreground">{signalData.signals.actionPlan}</p>
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <p className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-900">{signalData.signals.reliabilityNote} {signalData.signals.contradictionPenalty > 0 ? `Conflict penalty applied: -${signalData.signals.contradictionPenalty}.` : ""}</p>
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                       <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Market regime</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.marketRegime}</p><p className="text-xs text-muted-foreground">{signalData.signals.trendStrength}% trend strength</p></div>
                       <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Volatility</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.volatilityPercent.toFixed(2)}% ATR</p><p className="text-xs text-muted-foreground">Risk expands with volatility</p></div>
                       <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Liquidity check</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.volumeRatio.toFixed(2)}× volume</p><p className="text-xs text-muted-foreground">vs. 20-day average</p></div>
                       <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Data quality</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.dataQualityScore}% · {signalData.signals.dataQualityLabel}</p><p className="text-xs text-muted-foreground">No trade if insufficient</p></div>
+                      <div className="rounded-lg bg-amber-50/70 p-3"><p className="text-xs text-muted-foreground">Reliability</p><p className="mt-1 font-semibold text-foreground">{signalData.signals.reliabilityScore}% · {signalData.signals.reliabilityLabel}</p><p className="text-xs text-muted-foreground">{signalData.signals.historicalHitRate !== null ? `${signalData.signals.historicalHitRate}% hit rate · ${signalData.signals.validationSamples} samples` : "Not enough validation"}</p></div>
                     </div>
                     {(signalData.signals.suggestedEntry || signalData.signals.suggestedStop || signalData.signals.suggestedTarget) && (
                       <div className="grid grid-cols-2 gap-3 border-t border-border pt-4 md:grid-cols-4">

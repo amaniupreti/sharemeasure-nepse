@@ -167,6 +167,23 @@ export default function About() {
         </CardContent>
       </Card>
 
+      <Card className="border-amber-200 bg-amber-50/50 shadow-sm">
+        <CardHeader>
+          <CardTitle>How reliability is earned</CardTitle>
+          <CardDescription>Confidence is not the same as historical evidence</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-foreground">
+          <p>ShareMeasure now evaluates each signal with a walk-forward check: it calculates indicators using only earlier candles, then compares the direction with the next five available closes. The result reports the sample count and directional hit rate; it is evidence about this rule set, not a promise of profit.</p>
+          <p>Reliability is reduced when the technical indicators contradict one another, the market is range-bound, volume is weak, history is incomplete, or the calculation uses stable fallback history. Fallback-derived outputs are capped at watch level. When the evidence does not clear the gate, the application returns <strong>WAIT</strong> and removes the suggested trade plan instead of manufacturing confidence.</p>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <div className="rounded-lg border border-border/60 bg-card p-3"><p className="font-semibold">Validated</p><p className="mt-1 text-sm text-muted-foreground">Strong reliability with enough walk-forward evidence.</p></div>
+            <div className="rounded-lg border border-border/60 bg-card p-3"><p className="font-semibold">Usable</p><p className="mt-1 text-sm text-muted-foreground">Evidence supports review, but risk controls still apply.</p></div>
+            <div className="rounded-lg border border-border/60 bg-card p-3"><p className="font-semibold">Watch</p><p className="mt-1 text-sm text-muted-foreground">Do not treat the output as an entry signal.</p></div>
+            <div className="rounded-lg border border-border/60 bg-card p-3"><p className="font-semibold">Not validated</p><p className="mt-1 text-sm text-muted-foreground">Insufficient history; action is blocked.</p></div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Consensus Signal */}
       <Card className="border-border shadow-sm">
         <CardHeader>
