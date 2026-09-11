@@ -11,6 +11,43 @@ let companyCacheTime = 0;
 let companyCache: any[] = [];
 const COMPANY_CACHE_TTL = 3600000; // 1 hour
 
+type NepseSource = "nepse-data-api" | "stable-fallback";
+let lastCompanySource: NepseSource = "stable-fallback";
+let lastPriceSource: NepseSource = "stable-fallback";
+let lastLiveSuccessAt: number | null = null;
+let lastFallbackAt: number | null = null;
+let lastFallbackReason: string | null = null;
+
+export function getNepseDataStatus() {
+  const source = lastCompanySource === "nepse-data-api" && lastPriceSource === "nepse-data-api"
+    ? "nepse-data-api"
+    : "stable-fallback";
+  return {
+    source,
+    liveQuotes: lastPriceSource === "nepse-data-api",
+    liveCompanyList: lastCompanySource === "nepse-data-api",
+    lastLiveSuccessAt: lastLiveSuccessAt ? new Date(lastLiveSuccessAt).toISOString() : null,
+    lastFallbackAt: lastFallbackAt ? new Date(lastFallbackAt).toISOString() : null,
+    lastFallbackReason,
+    message: source === "nepse-data-api"
+      ? "Live NEPSE company and quote data is available; historical candles remain separately labeled by the signal engine."
+      : "Fallback data is active. Do not treat recommendations as live-market evidence until the source status reports live NEPSE data.",
+  } as const;
+}
+
+function markLive(kind: "company" | "price") {
+  if (kind === "company") lastCompanySource = "nepse-data-api";
+  else lastPriceSource = "nepse-data-api";
+  lastLiveSuccessAt = Date.now();
+}
+
+function markFallback(kind: "company" | "price", reason: unknown) {
+  if (kind === "company") lastCompanySource = "stable-fallback";
+  else lastPriceSource = "stable-fallback";
+  lastFallbackAt = Date.now();
+  lastFallbackReason = reason instanceof Error ? reason.message.slice(0, 240) : String(reason).slice(0, 240);
+}
+
 /**
  * Execute Python script to fetch NEPSE data
  */
@@ -62,8 +99,10 @@ print(json.dumps(companies))
     const companies = JSON.parse(result);
     companyCacheTime = Date.now();
     companyCache = companies;
+    markLive("company");
     return companies;
   } catch (error) {
+    markFallback("company", error);
     console.error("[NEPSE] Failed to fetch companies, using mock data:", error);
     const { mockCompanies } = await import("./mockData");
     return mockCompanies;
@@ -86,8 +125,10 @@ print(json.dumps(prices))
   try {
     const result = await executePythonScript(pythonScript);
     const prices = JSON.parse(result);
+    markLive("price");
     return prices;
   } catch (error) {
+    markFallback("price", error);
     console.error("[NEPSE] Failed to fetch today's prices, using mock data:", error);
     const { mockPrices } = await import("./mockData");
     return mockPrices;

@@ -6,13 +6,20 @@ import { TrendingUp, TrendingDown } from "lucide-react";
 export default function Home() {
   const { data: gainers, isLoading: gainersLoading } = trpc.stocks.getTopGainers.useQuery();
   const { data: losers, isLoading: losersLoading } = trpc.stocks.getTopLosers.useQuery();
+  const { data: sourceStatus } = trpc.stocks.getSourceStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: 0 });
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-4xl font-bold text-foreground">Market Overview</h1>
-        <p className="text-muted-foreground mt-2">Real-time NEPSE stock analysis and signals</p>
+        <p className="text-muted-foreground mt-2">NEPSE stock analysis and signals with visible data-source status</p>
+        <div className={`mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${sourceStatus?.source === "nepse-data-api" ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+          <span className={`h-2 w-2 rounded-full ${sourceStatus?.source === "nepse-data-api" ? "bg-emerald-500" : "bg-amber-500"}`} />
+          {sourceStatus?.source === "nepse-data-api" ? "Live NEPSE data verified" : "Fallback data active — verify source before acting"}
+        </div>
+        {sourceStatus?.lastLiveSuccessAt && <p className="mt-2 text-xs text-muted-foreground">Last live fetch: {new Date(sourceStatus.lastLiveSuccessAt).toLocaleString()}</p>}
+        {!sourceStatus?.lastLiveSuccessAt && sourceStatus?.lastFallbackAt && <p className="mt-2 text-xs text-amber-800">Fallback since: {new Date(sourceStatus.lastFallbackAt).toLocaleString()} · {sourceStatus.lastFallbackReason || "live source unavailable"}</p>}
       </div>
 
       {/* Two Column Layout */}

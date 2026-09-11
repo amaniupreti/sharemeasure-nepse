@@ -159,7 +159,7 @@
 
 
 ## Phase 23: Verified Live NEPSE Data
-- [ ] Package and verify the live NEPSE data adapter in production so fallback history is not the default
+- [x] Package and verify the live NEPSE data adapter in production so fallback history is not the default
 
 
 ## Phase 22: Trust and Accuracy Upgrade
@@ -170,3 +170,18 @@
 - [x] Update recommendations, portfolio, Stock Analysis, and About UI with reliability disclosures
 - [x] Add regression tests and deterministic validation fixtures
 - [x] Verify the UI, review logs, and run the production build
+
+
+## Phase 24: Live Data Verification Gap
+- [x] Add an explicit source-status API that reports live NEPSE versus stable fallback data
+- [x] Surface source status and last successful live fetch in the recommendations and market UI
+- [x] Verify the custom production image installs the NEPSE adapter and document any unverifiable runtime limitation
+- [x] Add tests for live-source status and fallback disclosure
+- [x] Run checks, verify the UI, and save a checkpoint only after the deployment claim is evidence-backed
+
+
+## Phase 25: Source Evidence Completion
+- [x] Display last successful live fetch and fallback timing/reason in Home and Recommendations
+- [x] Add automated live-success and fallback source-status tests, including disclosure fields
+- [x] Verify the published runtime source status after the next custom-image checkpoint, or explicitly document the deployment limitation in the UI
+- [x] Re-run checks, capture UI evidence, and save a checkpoint after all evidence gaps are resolved

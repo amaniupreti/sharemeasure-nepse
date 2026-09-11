@@ -32,7 +32,7 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
     await upsertRecommendationSnapshot(snapshot);
   },
   build: async () => {
-    const { getNepseCompanies, getTodaysPrices } = await import("./nepse");
+    const { getNepseCompanies, getTodaysPrices, getNepseDataStatus } = await import("./nepse");
     const { calculateAllSignals } = await import("./algorithms");
     const { generateStableMockPriceHistory, anchorPriceHistory } = await import("./mockData");
     const companies = await getNepseCompanies();
@@ -81,7 +81,8 @@ export const recommendationResolver = createRecommendationSnapshotResolver({
     recommendations.sort((a: any, b: any) => (signalOrder[a.signal] ?? 5) - (signalOrder[b.signal] ?? 5) || String(a.symbol).localeCompare(String(b.symbol)));
     return {
       recommendations,
-      dataSource: "stable-fallback" as const,
+      dataSource: getNepseDataStatus().source,
+      sourceStatus: getNepseDataStatus(),
       methodology: "Validated risk-aware framework: RSI 14, MACD 12/26/9, Bollinger Bands 20/2, EMA trend confirmation, ATR volatility, liquidity, walk-forward hit rate, contradiction penalties, and data-quality gates; WAIT is returned when evidence is insufficient.",
     };
   },
@@ -102,6 +103,11 @@ export const appRouter = router({
   }),
 
   stocks: router({
+    getSourceStatus: publicProcedure.query(async () => {
+      const { getNepseCompanies, getTodaysPrices, getNepseDataStatus } = await import("./nepse");
+      await Promise.all([getNepseCompanies(), getTodaysPrices()]);
+      return getNepseDataStatus();
+    }),
     search: publicProcedure.input(z.string()).query(async ({ input }) => {
       const { searchCompanies } = await import("./nepse");
       return searchCompanies(input);
@@ -134,7 +140,7 @@ export const appRouter = router({
   analysis: router({
     getSignals: publicProcedure.input(z.string()).query(async ({ input: symbol }) => {
       const { calculateAllSignals } = await import("./algorithms");
-      const { getTodaysPrices } = await import("./nepse");
+      const { getTodaysPrices, getNepseDataStatus } = await import("./nepse");
       const { generateStableMockPriceHistory, anchorPriceHistory } = await import("./mockData");
       const todaysPrices = await getTodaysPrices();
       const quote = todaysPrices.find((price: any) => String(price.symbol || "").toUpperCase() === String(symbol).toUpperCase());
@@ -144,8 +150,9 @@ export const appRouter = router({
         symbol,
         signals,
         priceData: priceData.slice(-20),
-        dataSource: "stable-fallback" as const,
-        methodology: "Validated risk-aware framework with technical confirmation, ATR risk controls, liquidity checks, walk-forward evidence, contradiction penalties, and a conservative no-trade gate",
+        dataSource: getNepseDataStatus().source,
+        sourceStatus: getNepseDataStatus(),
+        methodology: "Validated risk-aware framework with technical confirmation, ATR risk controls, liquidity checks, walk-forward evidence, contradiction penalties, and a conservative no-trade gate. Historical candles remain stable fallback unless a verified historical provider is configured.",
       };
     }),
 

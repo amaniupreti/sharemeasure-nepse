@@ -72,6 +72,7 @@ export default function Recommendations() {
     refetchOnReconnect: false,
     retry: 1,
   });
+  const { data: sourceStatus } = trpc.stocks.getSourceStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: 0 });
   const refreshMutation = trpc.analysis.refreshRecommendations.useMutation({
     onSuccess: (payload) => {
       utils.analysis.getRecommendations.setData(undefined, payload);
@@ -175,7 +176,11 @@ export default function Recommendations() {
           </div>
           <p className="mt-2 text-muted-foreground">A practical daily decision layer combining technical confirmation, trend, volatility, liquidity, and data quality.</p>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-            <Badge variant="outline">{dataSource === "nepse-data-api" ? "NEPSE data" : "Stable fallback history"}</Badge>
+            <Badge variant="outline" className={dataSource === "nepse-data-api" ? "border-emerald-300 text-emerald-700" : "border-amber-300 text-amber-800"}>{dataSource === "nepse-data-api" ? "Live NEPSE quotes" : "Fallback data active"}</Badge>
+            {sourceStatus?.liveQuotes && <span className="text-emerald-700">Live quote fetch verified</span>}
+            {!sourceStatus?.liveQuotes && <span className="text-amber-700">Do not treat this snapshot as live-market evidence</span>}
+            {sourceStatus?.lastLiveSuccessAt && <span>Last live fetch: {new Date(sourceStatus.lastLiveSuccessAt).toLocaleString()}</span>}
+            {!sourceStatus?.lastLiveSuccessAt && sourceStatus?.lastFallbackAt && <span className="text-amber-700">Fallback since: {new Date(sourceStatus.lastFallbackAt).toLocaleString()}</span>}
             {generatedAt && (
               <span className={`inline-flex items-center gap-1 font-medium ${snapshotFreshness === "old" ? "text-red-700" : snapshotFreshness === "aging" ? "text-amber-700" : "text-foreground"}`}>
                 <span className={`h-2 w-2 rounded-full ${snapshotFreshness === "old" ? "bg-red-500" : snapshotFreshness === "aging" ? "bg-amber-500" : "bg-emerald-500"}`} />

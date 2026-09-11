@@ -9,10 +9,19 @@ vi.mock("./db", () => ({
 vi.mock("./nepse", () => ({
   getNepseCompanies: vi.fn(),
   getTodaysPrices: vi.fn(),
+  getNepseDataStatus: vi.fn(() => ({
+    source: "stable-fallback",
+    liveQuotes: false,
+    liveCompanyList: false,
+    lastLiveSuccessAt: null,
+    lastFallbackAt: new Date().toISOString(),
+    lastFallbackReason: "test fallback",
+    message: "Fallback data is active.",
+  })),
 }));
 
 import { getRecommendationSnapshot, upsertRecommendationSnapshot } from "./db";
-import { getNepseCompanies, getTodaysPrices } from "./nepse";
+import { getNepseCompanies, getTodaysPrices, getNepseDataStatus } from "./nepse";
 import { appRouter, recommendationResolver } from "./routers";
 
 function createPublicContext(): TrpcContext {
@@ -27,6 +36,15 @@ describe("analysis.getRecommendations durable monthly snapshot", () => {
   beforeEach(() => {
     recommendationResolver.clearMemoryCache();
     vi.clearAllMocks();
+    vi.mocked(getNepseDataStatus).mockReturnValue({
+      source: "stable-fallback",
+      liveQuotes: false,
+      liveCompanyList: false,
+      lastLiveSuccessAt: null,
+      lastFallbackAt: new Date().toISOString(),
+      lastFallbackReason: "test fallback",
+      message: "Fallback data is active.",
+    });
   });
 
   it("returns the same persisted snapshot after a cache reset without rebuilding", async () => {
@@ -63,6 +81,33 @@ describe("analysis.getRecommendations durable monthly snapshot", () => {
     expect(getRecommendationSnapshot).toHaveBeenCalledTimes(2);
     expect(getNepseCompanies).not.toHaveBeenCalled();
     expect(getTodaysPrices).not.toHaveBeenCalled();
+  });
+
+  it("reports fallback source status explicitly", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const status = await caller.stocks.getSourceStatus();
+    expect(status.source).toBe("stable-fallback");
+    expect(status.liveQuotes).toBe(false);
+    expect(status.message).toContain("Fallback");
+    expect(getNepseDataStatus).toHaveBeenCalled();
+  });
+
+  it("reports live source status with the last successful fetch", async () => {
+    vi.mocked(getNepseDataStatus).mockReturnValue({
+      source: "nepse-data-api",
+      liveQuotes: true,
+      liveCompanyList: true,
+      lastLiveSuccessAt: "2026-09-11T08:02:17.347Z",
+      lastFallbackAt: null,
+      lastFallbackReason: null,
+      message: "Live NEPSE company and quote data is available.",
+    });
+    const caller = appRouter.createCaller(createPublicContext());
+    const status = await caller.stocks.getSourceStatus();
+    expect(status.source).toBe("nepse-data-api");
+    expect(status.liveQuotes).toBe(true);
+    expect(status.lastLiveSuccessAt).toBe("2026-09-11T08:02:17.347Z");
+    expect(status.lastFallbackAt).toBeNull();
   });
 
   it("refreshes through the API, persists confidence fields, and enforces cooldown", async () => {
