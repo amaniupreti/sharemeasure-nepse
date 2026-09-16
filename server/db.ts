@@ -1,6 +1,6 @@
 import { eq, desc, and, gte, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, stocks, priceHistory, signals, portfolios, recommendationSnapshots, Stock, Signal, PriceHistory, Portfolio, InsertPortfolio, RecommendationSnapshot } from "../drizzle/schema";
+import { InsertUser, users, stocks, priceHistory, signals, portfolios, recommendationSnapshots, paperTrades, Stock, Signal, PriceHistory, Portfolio, InsertPortfolio, RecommendationSnapshot, PaperTrade, InsertPaperTrade } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -314,4 +314,33 @@ export async function updatePortfolioStock(
     .update(portfolios)
     .set({ ...updates, updatedAt: new Date() })
     .where(and(eq(portfolios.id, portfolioId), eq(portfolios.userId, userId)));
+}
+
+// ============ PAPER-TRADE AUDIT QUERIES ============
+
+export async function addPaperTrade(trade: InsertPaperTrade): Promise<PaperTrade | undefined> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(paperTrades).values(trade);
+  if (result[0].insertId) {
+    const rows = await db.select().from(paperTrades).where(eq(paperTrades.id, result[0].insertId as number)).limit(1);
+    return rows[0];
+  }
+  return undefined;
+}
+
+export async function getUserPaperTrades(userId: number): Promise<PaperTrade[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(paperTrades).where(eq(paperTrades.userId, userId)).orderBy(desc(paperTrades.createdAt));
+}
+
+export async function updatePaperTradeOutcome(
+  tradeId: number,
+  userId: number,
+  updates: Pick<InsertPaperTrade, "status" | "exitPrice" | "exitDate" | "returnBps" | "outcomeNote">
+): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(paperTrades).set({ ...updates, updatedAt: new Date() }).where(and(eq(paperTrades.id, tradeId), eq(paperTrades.userId, userId)));
 }

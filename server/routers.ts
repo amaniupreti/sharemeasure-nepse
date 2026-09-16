@@ -22,6 +22,18 @@ const portfolioInput = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
+const paperTradeInput = z.object({
+  symbol: z.string().trim().min(1).max(20),
+  action: z.enum(["BUY", "ACCUMULATE", "HOLD", "REDUCE", "SELL", "WAIT"]),
+  entryPrice: moneyInPaisa,
+  entryDate: z.coerce.date().optional(),
+  targetPrice: moneyInPaisa.optional(),
+  stopPrice: moneyInPaisa.optional(),
+  horizonDays: z.number().int().min(1).max(120).default(20),
+  dataSource: z.enum(["nepse-data-api", "stable-fallback"]),
+  snapshotKey: z.string().trim().max(80).optional(),
+});
+
 export const recommendationResolver = createRecommendationSnapshotResolver({
   read: async () => {
     const { getRecommendationSnapshot } = await import("./db");
@@ -170,6 +182,72 @@ export const appRouter = router({
         }
         throw error;
       }
+    }),
+  }),
+
+  paperTrades: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const { getUserPaperTrades } = await import("./db");
+      const trades = await getUserPaperTrades(ctx.user.id);
+      const resolved = trades.filter((trade) => trade.status === "won" || trade.status === "lost" || trade.status === "expired");
+      const returns = resolved.map((trade) => trade.returnBps ?? 0);
+      return {
+        trades,
+        summary: {
+          total: trades.length,
+          resolved: resolved.length,
+          unresolved: trades.length - resolved.length,
+          wins: resolved.filter((trade) => trade.status === "won").length,
+          losses: resolved.filter((trade) => trade.status === "lost").length,
+          hitRate: resolved.length ? Math.round((resolved.filter((trade) => trade.status === "won").length / resolved.length) * 100) : null,
+          averageReturnBps: returns.length ? Math.round(returns.reduce((sum, value) => sum + value, 0) / returns.length) : null,
+          maxDrawdownBps: returns.length ? Math.min(...returns) : null,
+        },
+      };
+    }),
+    add: protectedProcedure.input(paperTradeInput).mutation(async ({ ctx, input }) => {
+      const { addPaperTrade } = await import("./db");
+      return addPaperTrade({
+        userId: ctx.user.id,
+        symbol: input.symbol.toUpperCase(),
+        action: input.action,
+        entryPrice: input.entryPrice,
+        entryDate: input.entryDate ?? new Date(),
+        targetPrice: input.targetPrice,
+        stopPrice: input.stopPrice,
+        horizonDays: input.horizonDays,
+        dataSource: input.dataSource,
+        snapshotKey: input.snapshotKey,
+        status: "unresolved",
+      });
+    }),
+    evaluate: protectedProcedure.mutation(async ({ ctx }) => {
+      const { getUserPaperTrades, updatePaperTradeOutcome } = await import("./db");
+      const { getTodaysPrices, getNepseDataStatus } = await import("./nepse");
+      const trades = await getUserPaperTrades(ctx.user.id);
+      const sourceStatus = getNepseDataStatus();
+      if (!sourceStatus.liveQuotes) return { updated: 0, sourceStatus, message: "No paper trades were resolved because verified live quotes are unavailable." };
+      const prices = await getTodaysPrices();
+      let updated = 0;
+      for (const trade of trades.filter((item) => item.status === "unresolved")) {
+        const quote = prices.find((item: any) => String(item.symbol || "").toUpperCase() === trade.symbol.toUpperCase());
+        if (!quote?.lastTradedPrice) continue;
+        const currentPrice = Number(quote.lastTradedPrice);
+        const ageDays = (Date.now() - trade.entryDate.getTime()) / 86_400_000;
+        const isPositiveAction = trade.action === "BUY" || trade.action === "ACCUMULATE";
+        let status: "won" | "lost" | "expired" | null = null;
+        let note = "";
+        if (isPositiveAction && trade.targetPrice && currentPrice >= trade.targetPrice) { status = "won"; note = "Target reached using a verified live quote."; }
+        else if (isPositiveAction && trade.stopPrice && currentPrice <= trade.stopPrice) { status = "lost"; note = "Stop reached using a verified live quote."; }
+        else if (!isPositiveAction && trade.stopPrice && currentPrice >= trade.stopPrice) { status = "lost"; note = "Adverse move reached the risk level using a verified live quote."; }
+        else if (ageDays >= trade.horizonDays) { status = isPositiveAction ? (currentPrice >= trade.entryPrice ? "won" : "lost") : (currentPrice <= trade.entryPrice ? "won" : "lost"); note = "Horizon completed; outcome uses the verified quote at evaluation time."; }
+        if (!status) continue;
+        const directionalReturn = isPositiveAction ? currentPrice - trade.entryPrice : trade.entryPrice - currentPrice;
+        const returnBps = Math.round((directionalReturn / trade.entryPrice) * 10_000);
+        await updatePaperTradeOutcome(trade.id, ctx.user.id, { status, exitPrice: currentPrice, exitDate: new Date(), returnBps, outcomeNote: note });
+        updated += 1;
+      }
+      return { updated, sourceStatus, message: updated ? `Resolved ${updated} paper trade${updated === 1 ? "" : "s"} using verified live quotes.` : "No paper trades reached a target, stop, or evaluation horizon." };
     }),
   }),
 

@@ -1,4 +1,4 @@
-import { BarChart3, Home, TrendingUp, Info, LogOut, ListChecks, Briefcase } from "lucide-react";
+import { BarChart3, Home, TrendingUp, Info, LogOut, ListChecks, Briefcase, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
@@ -13,6 +13,7 @@ const navItems = [
   { path: "/analysis", label: "Stock Analysis", icon: TrendingUp },
   { path: "/recommendations", label: "Buy/Sell/Hold", icon: ListChecks },
   { path: "/portfolio", label: "My Portfolio", icon: Briefcase },
+  { path: "/paper-trading", label: "Paper Audit", icon: ClipboardCheck },
   { path: "/market", label: "Market Summary", icon: BarChart3 },
   { path: "/about", label: "About/Algorithms", icon: Info },
 ];

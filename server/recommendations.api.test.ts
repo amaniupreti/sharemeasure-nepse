@@ -4,6 +4,9 @@ import type { TrpcContext } from "./_core/context";
 vi.mock("./db", () => ({
   getRecommendationSnapshot: vi.fn(),
   upsertRecommendationSnapshot: vi.fn(),
+  getUserPaperTrades: vi.fn(),
+  addPaperTrade: vi.fn(),
+  updatePaperTradeOutcome: vi.fn(),
 }));
 
 vi.mock("./nepse", () => ({
@@ -20,13 +23,21 @@ vi.mock("./nepse", () => ({
   })),
 }));
 
-import { getRecommendationSnapshot, upsertRecommendationSnapshot } from "./db";
+import { getRecommendationSnapshot, upsertRecommendationSnapshot, getUserPaperTrades, addPaperTrade, updatePaperTradeOutcome } from "./db";
 import { getNepseCompanies, getTodaysPrices, getNepseDataStatus } from "./nepse";
 import { appRouter, recommendationResolver } from "./routers";
 
 function createPublicContext(): TrpcContext {
   return {
     user: undefined,
+    req: { protocol: "https", headers: {} } as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  };
+}
+
+function createUserContext(): TrpcContext {
+  return {
+    user: { id: 42, openId: "paper-audit-user", name: "Paper Auditor", email: "audit@example.com", loginMethod: "test", role: "user", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() } as any,
     req: { protocol: "https", headers: {} } as TrpcContext["req"],
     res: {} as TrpcContext["res"],
   };
@@ -108,6 +119,15 @@ describe("analysis.getRecommendations durable monthly snapshot", () => {
     expect(status.liveQuotes).toBe(true);
     expect(status.lastLiveSuccessAt).toBe("2026-09-11T08:02:17.347Z");
     expect(status.lastFallbackAt).toBeNull();
+  });
+
+  it("keeps paper-trade outcomes unresolved when verified live quotes are unavailable", async () => {
+    vi.mocked(getUserPaperTrades).mockResolvedValue([{ id: 1, userId: 42, symbol: "NABIL", action: "BUY", entryPrice: 50000, entryDate: new Date(), targetPrice: 55000, stopPrice: 47000, horizonDays: 20, dataSource: "stable-fallback", snapshotKey: null, status: "unresolved", exitPrice: null, exitDate: null, returnBps: null, outcomeNote: null, createdAt: new Date(), updatedAt: new Date() }] as any);
+    const caller = appRouter.createCaller(createUserContext());
+    const result = await caller.paperTrades.evaluate();
+    expect(result.updated).toBe(0);
+    expect(result.sourceStatus.liveQuotes).toBe(false);
+    expect(updatePaperTradeOutcome).not.toHaveBeenCalled();
   });
 
   it("refreshes through the API, persists confidence fields, and enforces cooldown", async () => {

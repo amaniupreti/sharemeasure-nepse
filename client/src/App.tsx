@@ -11,6 +11,7 @@ import MarketSummary from "./pages/MarketSummary";
 import Recommendations from "./pages/Recommendations";
 import Portfolio from "./pages/Portfolio";
 import About from "./pages/About";
+import PaperTrading from "./pages/PaperTrading";
 
 function Router() {
   const [location] = useLocation();
@@ -29,6 +30,7 @@ function Router() {
             <Route path="/stock-analysis" component={StockAnalysis} />
             <Route path="/recommendations" component={Recommendations} />
             <Route path="/portfolio" component={Portfolio} />
+            <Route path="/paper-trading" component={PaperTrading} />
             <Route path="/market" component={MarketSummary} />
             <Route path="/about" component={About} />
             <Route path="/404" component={NotFound} />

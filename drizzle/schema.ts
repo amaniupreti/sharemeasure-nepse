@@ -126,3 +126,30 @@ export const portfolios = mysqlTable("portfolios", {
 
 export type Portfolio = typeof portfolios.$inferSelect;
 export type InsertPortfolio = typeof portfolios.$inferInsert;
+
+/**
+ * Paper trades - user-scoped model decisions evaluated only against later verified quotes.
+ */
+export const paperTrades = mysqlTable("paperTrades", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  symbol: varchar("symbol", { length: 20 }).notNull(),
+  action: varchar("action", { length: 16 }).notNull(),
+  entryPrice: int("entryPrice").notNull(), // paisa per share
+  entryDate: timestamp("entryDate").notNull(),
+  targetPrice: int("targetPrice"),
+  stopPrice: int("stopPrice"),
+  horizonDays: int("horizonDays").default(20).notNull(),
+  dataSource: varchar("dataSource", { length: 32 }).notNull(),
+  snapshotKey: varchar("snapshotKey", { length: 80 }),
+  status: varchar("status", { length: 16 }).default("unresolved").notNull(),
+  exitPrice: int("exitPrice"),
+  exitDate: timestamp("exitDate"),
+  returnBps: int("returnBps"),
+  outcomeNote: text("outcomeNote"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PaperTrade = typeof paperTrades.$inferSelect;
+export type InsertPaperTrade = typeof paperTrades.$inferInsert;

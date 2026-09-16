@@ -1,0 +1,21 @@
+CREATE TABLE `paperTrades` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`userId` int NOT NULL,
+	`symbol` varchar(20) NOT NULL,
+	`action` varchar(16) NOT NULL,
+	`entryPrice` int NOT NULL,
+	`entryDate` timestamp NOT NULL,
+	`targetPrice` int,
+	`stopPrice` int,
+	`horizonDays` int NOT NULL DEFAULT 20,
+	`dataSource` varchar(32) NOT NULL,
+	`snapshotKey` varchar(80),
+	`status` varchar(16) NOT NULL DEFAULT 'unresolved',
+	`exitPrice` int,
+	`exitDate` timestamp,
+	`returnBps` int,
+	`outcomeNote` text,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+	CONSTRAINT `paperTrades_id` PRIMARY KEY(`id`)
+);

@@ -185,3 +185,18 @@
 - [x] Add automated live-success and fallback source-status tests, including disclosure fields
 - [x] Verify the published runtime source status after the next custom-image checkpoint, or explicitly document the deployment limitation in the UI
 - [x] Re-run checks, capture UI evidence, and save a checkpoint after all evidence gaps are resolved
+
+
+## Phase 26: Paper-Trading Audit
+- [x] Define persisted paper-trade records for model action, entry quote, decision date, and data source
+- [x] Add outcome evaluation rules using only later verified quotes, with unresolved outcomes kept separate
+- [x] Add protected API procedures to create, list, and evaluate a user’s paper trades
+- [x] Build an audit page showing resolved hit rate, average return, drawdown, and unresolved count
+- [x] Document that paper results are historical diagnostics, not guaranteed future performance
+- [x] Add schema migration, tests, visual verification, and a checkpoint
+
+
+## Phase 27: Paper Audit Completion Gap
+- [x] Display unresolved paper-trade count visibly on the audit dashboard
+- [x] Save a final checkpoint after the paper-trading feature is fully verified
+- [ ] Save a new checkpoint after the Paper Audit unresolved-count update is fully verified
