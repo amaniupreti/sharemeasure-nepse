@@ -200,3 +200,10 @@
 - [x] Display unresolved paper-trade count visibly on the audit dashboard
 - [x] Save a final checkpoint after the paper-trading feature is fully verified
 - [x] Save a new checkpoint after the Paper Audit unresolved-count update is fully verified
+
+
+## Phase 28: GitHub History and Daily Sync
+- [x] Audit existing checkpoint and Git history dates to identify genuine historical milestones without fabricating daily activity
+- [x] Expose the genuine historical checkpoint commits through annotated milestone tags and push them to GitHub
+- [x] Configure a recurring daily GitHub sync at 20:00 Nepal time for future completed work
+- [x] Verify the remote commit history and schedule status
