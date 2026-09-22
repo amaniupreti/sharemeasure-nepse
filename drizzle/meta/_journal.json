@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1785481472135,
+      "tag": "0000_messy_nova",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1785568292327,
+      "tag": "0001_noisy_magik",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1786014265753,
+      "tag": "0002_worried_hitman",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1786497484130,
+      "tag": "0003_fast_may_parker",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1786499466909,
+      "tag": "0004_panoramic_bushwacker",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1786502608228,
+      "tag": "0005_kind_marvel_boy",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1786502692622,
+      "tag": "0006_aspiring_iron_monger",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1789490906749,
+      "tag": "0007_dapper_the_fallen",
+      "breakpoints": true
+    }
+  ]
+}
